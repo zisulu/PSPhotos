@@ -33,15 +33,11 @@ UIImageOrientation UIImageOrientationForCGImagePropertyOrientation(CGImageProper
 
 - (PHImageRequestID)ps_requestImageDataForAsset:(PHAsset *)asset options:(PHImageRequestOptions *)options resultHandler:(void (^)(NSData * _Nullable, NSString * _Nullable, UIImageOrientation, NSDictionary * _Nullable))resultHandler
 {
-    if (@available(iOS 13.0, *)) {
-        return [[PHImageManager defaultManager] requestImageDataAndOrientationForAsset:asset options:options resultHandler:^(NSData * _Nullable imageData, NSString * _Nullable dataUTI, CGImagePropertyOrientation orientation, NSDictionary * _Nullable info) {
-            if (resultHandler) {
-                resultHandler(imageData, dataUTI, UIImageOrientationForCGImagePropertyOrientation(orientation), info);
-            }
-        }];
-    } else {
-        return [[PHImageManager defaultManager] requestImageDataForAsset:asset options:options resultHandler:resultHandler];
-    }
+    return [[PHImageManager defaultManager] requestImageDataAndOrientationForAsset:asset options:options resultHandler:^(NSData * _Nullable imageData, NSString * _Nullable dataUTI, CGImagePropertyOrientation orientation, NSDictionary * _Nullable info) {
+        if (resultHandler) {
+            resultHandler(imageData, dataUTI, UIImageOrientationForCGImagePropertyOrientation(orientation), info);
+        }
+    }];
 }
 
 @end

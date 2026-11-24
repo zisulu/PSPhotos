@@ -54,40 +54,19 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
     return _cacheDirectory;
 }
 
-+ (void)requestAuthorization:(void (^)(PHAuthorizationStatus))handler
++ (void)requestAuthorizationWithCompletion:(void (^)(PHAuthorizationStatus))handler
 {
-    if (@available(iOS 14.0, *)) {
-        PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
-        if (status == PHAuthorizationStatusNotDetermined) {
-            /// 还没决定
-            [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus status) {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (handler) {
-                        handler(status);
-                    }
-                });
-            }];
-        } else {
+    PHAuthorizationStatus status = [self ps_albumAuthorizationStatus];
+    if (status == PHAuthorizationStatusNotDetermined) {
+        [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus status) {
             if (handler) {
-                handler(status);
-            }
-        }
-    } else {
-        PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatus];
-        if (status == PHAuthorizationStatusNotDetermined) {
-            /// 还没决定
-            [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus status) {
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    if (handler) {
-                        handler(status);
-                    }
+                    handler(status);
                 });
-            }];
-        } else {
-            if (handler) {
-                handler(status);
             }
-        }
+        }];
+    } else if (handler) {
+        handler(status);
     }
 }
 
@@ -149,7 +128,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
             albumLocalIdentifier = placeholderAlbum.localIdentifier;
         } completionHandler:^(BOOL success, NSError *_Nullable error) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (success) {
+                if (success && albumLocalIdentifier.length > 0) {
                     PHFetchResult<PHAssetCollection *> *fetchResult = [PHAssetCollection fetchAssetCollectionsWithLocalIdentifiers:@[albumLocalIdentifier] options:nil];
                     PHAssetCollection *album = fetchResult.lastObject;
                     if (completion) {
@@ -171,12 +150,23 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
  */
 + (void)doAfterSaveSuccess:(NSString *)localIdentifier toAlbum:(NSString *)albumName onCompletion:(void (^)(void))completion
 {
-    //保存成功，尝试添加到指定相册（相册创建失败或者保存到指定相册失败都不做回调）
+    // Limited 授权下可能无法重新取得已保存的资源，系统图库保存仍然成功。
+    if (albumName.length == 0 || localIdentifier.length == 0) {
+        if (completion) {
+            completion();
+        }
+        return;
+    }
+    PHAsset *targetAsset = [PHAsset fetchAssetsWithLocalIdentifiers:@[localIdentifier] options:nil].lastObject;
+    if (!targetAsset) {
+        if (completion) {
+            completion();
+        }
+        return;
+    }
     [self fetchAlbum:albumName createIfNotExist:YES onCompletion:^(PHAssetCollection *album) {
         if (album) {
             [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
-                PHFetchResult<PHAsset *> *fetchResult = [PHAsset fetchAssetsWithLocalIdentifiers:@[localIdentifier] options:nil];
-                PHAsset *targetAsset = fetchResult.lastObject;
                 PHAssetCollectionChangeRequest *changeRequest = [PHAssetCollectionChangeRequest changeRequestForAssetCollection:album];
                 [changeRequest addAssets:@[targetAsset]];
             } completionHandler:^(BOOL success, NSError *_Nullable error) {
@@ -210,7 +200,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
 
 @implementation PhotosService (Photo)
 
-+ (void)saveImage:(UIImage *)image toAlbum:(NSString *)albumName onCompletion:(void (^)(NSError * _Nullable))completion
++ (void)saveImage:(UIImage *)image toAlbum:(NSString *)albumName completion:(void (^)(NSError * _Nullable))completion
 {
     if (!image) {
         if (completion) {
@@ -224,8 +214,8 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
         return;
     }
     /// request authorization
-    [self requestAuthorization:^(PHAuthorizationStatus status) {
-        if (status == PHAuthorizationStatusAuthorized) {
+    [self requestAuthorizationWithCompletion:^(PHAuthorizationStatus status) {
+        if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
             [self _saveImage:image toAlbum:albumName onCompletion:completion];
         } else if (status == PHAuthorizationStatusNotDetermined) {
             /// wait user authorized.
@@ -245,10 +235,15 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
 + (void)_saveImage:(UIImage *)image toAlbum:(NSString *)albumName onCompletion:(void (^)(NSError *_Nullable))completion
 {
     __block NSString *assetLocalIdentifier = nil;
+    __block BOOL didEncodeImage = NO;
     __weak typeof(self)wself = self;
     [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
         /// 图片会先保存到相机胶卷
         NSData *imageData = UIImageJPEGRepresentation(image, 1.0);
+        didEncodeImage = imageData.length > 0;
+        if (!didEncodeImage) {
+            return;
+        }
         PHAssetResourceCreationOptions *options = [[PHAssetResourceCreationOptions alloc] init];
         PHAssetCreationRequest *creationRequest = [PHAssetCreationRequest creationRequestForAsset];
         [creationRequest addResourceWithType:PHAssetResourceTypePhoto data:imageData options:options];
@@ -257,7 +252,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
         assetLocalIdentifier = placeholderAsset.localIdentifier;
     } completionHandler:^(BOOL success, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (success) {
+            if (success && didEncodeImage) {
                 [wself doAfterSaveSuccess:assetLocalIdentifier toAlbum:albumName onCompletion:^{
                     if (completion) {
                         completion(nil);
@@ -281,7 +276,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
     }];
 }
 
-+ (void)saveImageData:(NSData *)imageData isGIF:(BOOL)isGIF toAlbum:(NSString *)albumName onCompletion:(void (^)(NSError * _Nullable))completion
++ (void)saveImageData:(NSData *)imageData isGIF:(BOOL)isGIF toAlbum:(NSString *)albumName completion:(void (^)(NSError * _Nullable))completion
 {
     if (!imageData || imageData.length == 0) {
         if (completion) {
@@ -295,8 +290,8 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
         return;
     }
     /// request authorization
-    [self requestAuthorization:^(PHAuthorizationStatus status) {
-        if (status == PHAuthorizationStatusAuthorized) {
+    [self requestAuthorizationWithCompletion:^(PHAuthorizationStatus status) {
+        if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
             [self _saveImageData:(NSData *)imageData isGIF:isGIF toAlbum:albumName onCompletion:completion];
         } else if (status == PHAuthorizationStatusNotDetermined) {
             /// wait user authorized.
@@ -348,7 +343,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
     }];
 }
 
-+ (void)saveImageWithURL:(NSURL *)fileURL toAlbum:(NSString *)albumName onCompletion:(void (^)(NSError * _Nullable))completion
++ (void)saveImageWithURL:(NSURL *)fileURL toAlbum:(NSString *)albumName completion:(void (^)(NSError * _Nullable))completion
 {
     if (!fileURL) {
         if (completion) {
@@ -362,8 +357,8 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
         return;
     }
     /// request authorization
-    [self requestAuthorization:^(PHAuthorizationStatus status) {
-        if (status == PHAuthorizationStatusAuthorized) {
+    [self requestAuthorizationWithCompletion:^(PHAuthorizationStatus status) {
+        if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
             [self _saveImageWithURL:fileURL toAlbum:albumName onCompletion:completion];
         } else if (status == PHAuthorizationStatusNotDetermined) {
             /// wait user authorized.
@@ -419,12 +414,12 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
 
 @implementation PhotosService (Video)
 
-+ (void)saveVideoWithURL:(NSURL *)fileURL toAlbum:(NSString *_Nullable)albumName onCompletion:(void (^ _Nullable)(NSError *_Nullable))completion
++ (void)saveVideoWithURL:(NSURL *)fileURL toAlbum:(NSString *_Nullable)albumName completion:(void (^ _Nullable)(NSError *_Nullable))completion
 {
-    [self saveVideoWithURL:fileURL shouldMoveFile:NO toAlbum:albumName onCompletion:completion];
+    [self saveVideoWithURL:fileURL shouldMoveFile:NO toAlbum:albumName completion:completion];
 }
 
-+ (void)saveVideoWithURL:(NSURL *)fileURL shouldMoveFile:(BOOL)shouldMoveFile toAlbum:(NSString *)albumName onCompletion:(void (^)(NSError * _Nullable))completion
++ (void)saveVideoWithURL:(NSURL *)fileURL shouldMoveFile:(BOOL)shouldMoveFile toAlbum:(NSString *)albumName completion:(void (^)(NSError * _Nullable))completion
 {
     if (!fileURL) {
         NSString *errorMessage = @"无效的视频格式";
@@ -438,8 +433,8 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
         return;
     }
     /// request authorization
-    [self requestAuthorization:^(PHAuthorizationStatus status) {
-        if (status == PHAuthorizationStatusAuthorized) {
+    [self requestAuthorizationWithCompletion:^(PHAuthorizationStatus status) {
+        if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
             [self _saveVideoWithURL:fileURL shouldMoveFile:shouldMoveFile toAlbum:albumName onCompletion:completion];
         } else if (status == PHAuthorizationStatusNotDetermined) {
             /// wait user authorized.
@@ -494,9 +489,9 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
     }];
 }
 
-+ (void)saveVideoWithURL:(NSURL *)fileURL onCompletion:(void (^)(NSError *_Nullable))completion
++ (void)saveVideoWithURL:(NSURL *)fileURL completion:(void (^)(NSError *_Nullable))completion
 {
-    [self saveVideoWithURL:fileURL toAlbum:nil onCompletion:completion];
+    [self saveVideoWithURL:fileURL toAlbum:nil completion:completion];
 }
 
 @end
@@ -511,23 +506,12 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
 
 + (BOOL)ps_isAlbumLimited
 {
-    if (@available(iOS 14.0, *)) {
-        PHAuthorizationStatus status = [self ps_albumAuthorizationStatus];
-        return (status == PHAuthorizationStatusLimited);
-    } else {
-        return NO;
-    }
+    return [self ps_albumAuthorizationStatus] == PHAuthorizationStatusLimited;
 }
 
 + (PHAuthorizationStatus)ps_albumAuthorizationStatus
 {
-    if (@available(iOS 14.0, *)) {
-        PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
-        return status;
-    } else {
-        PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatus];
-        return status;
-    }
+    return [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
 }
 
 + (BOOL)ps_isCameraAuthorized
@@ -544,28 +528,16 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
 
 + (NSDictionary *)ps_infoDictionary
 {
-    NSDictionary *infoData = [NSBundle mainBundle].localizedInfoDictionary;
-    if (!infoData || !infoData.count) {
-        infoData = [NSBundle mainBundle].infoDictionary;
-    }
-    if (!infoData || !infoData.count) {
-        NSString *path = [[NSBundle mainBundle] pathForResource:@"Info" ofType:@"plist"];
-        infoData = [NSDictionary dictionaryWithContentsOfFile:path];
-    }
-    return infoData ? infoData : @{};
+    NSBundle *bundle = [NSBundle mainBundle];
+    NSDictionary *localizedInfo = bundle.localizedInfoDictionary;
+    return localizedInfo.count > 0 ? localizedInfo : (bundle.infoDictionary ?: @{});
 }
 
 + (void)ps_openPhoneSettings
 {
     UIApplication *application = [UIApplication sharedApplication];
     NSURL *settingURL = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
-    if (@available(iOS 10.0, *)) {
-        [application openURL:settingURL options:@{} completionHandler:^(BOOL success) {
-            
-        }];
-    } else {
-        [application openURL:settingURL];
-    }
+    [application openURL:settingURL options:@{} completionHandler:nil];
 }
 
 @end

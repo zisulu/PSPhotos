@@ -16,7 +16,7 @@ Pod::Spec.new do |s|
   s.author           = { 'zisu' => 'zisulwl@163.com' }
   s.source           = { :git => 'https://github.com/zisulu/PSPhotos.git', :tag => s.version.to_s }
 
-  s.ios.deployment_target = '9.0'
+  s.ios.deployment_target = '15.0'
   s.requires_arc     = true
   s.frameworks       = 'Foundation', 'UIKit'
   s.default_subspec  = 'Photos'
@@ -25,7 +25,7 @@ Pod::Spec.new do |s|
   s.subspec 'Photos' do |ss|
     ss.source_files = 'PSPhotos/Photos/*.{h,m}', 'PSPhotos/PSDefines.h'
     ss.dependency 'PSPhotosPrivate/AVMedia'
-    ss.frameworks = 'Photos', 'CoreServices', 'PhotosUI'
+    ss.frameworks = 'Photos', 'UniformTypeIdentifiers'
     
   end
   

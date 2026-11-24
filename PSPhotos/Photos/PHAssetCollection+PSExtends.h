@@ -17,7 +17,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface PHAssetCollection (PSExtends)
 
-+ (PHAssetCollection *)ps_fetchSmartAlbumUserLibrary;
+/// 获取系统图库，不可访问时返回 nil。
++ (nullable PHAssetCollection *)ps_fetchSmartAlbumUserLibrary;
 + (NSArray<PHAssetCollection *> *)ps_fetchAlbums:(PSMediaType)mediaType;
 + (nullable PHAssetCollection *)ps_fetchAlbumWithLocalIdentifier:(NSString *)localIdentifier;
 + (NSArray<PHAssetCollection *> *)ps_fetchAlbumsWithLocalIdentifiers:(NSArray<NSString *> *)localIdentifiers;

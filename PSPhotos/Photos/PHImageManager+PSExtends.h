@@ -7,6 +7,7 @@
 //
 
 #import <Photos/Photos.h>
+#import <UIKit/UIImage.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
