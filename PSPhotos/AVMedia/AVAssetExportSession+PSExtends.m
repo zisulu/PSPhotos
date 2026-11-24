@@ -15,32 +15,49 @@
 
 @implementation AVAssetExportSession (PSExtends)
 
-+ (void)ps_exportAsset:(AVAsset *)asset presetName:(NSString *)presetName onPrepare:(void (^)(AVAssetExportSession * _Nonnull))prepare onSuccess:(void (^)(AVAssetExportSession * _Nonnull, NSURL * _Nonnull))success onFailure:(void (^)(AVAssetExportSession * _Nullable, NSError * _Nonnull))failure
++ (void)ps_exportAsset:(AVAsset *)asset presetName:(NSString *)presetName configure:(void (^)(AVAssetExportSession * _Nonnull))prepare success:(void (^)(AVAssetExportSession * _Nonnull, NSURL * _Nonnull))success failure:(void (^)(AVAssetExportSession * _Nullable, NSError * _Nonnull))failure
+{
+    [self ps_exportAsset:asset presetName:presetName configure:prepare success:success failure:failure onFinish:nil];
+}
+
++ (void)ps_exportAsset:(AVAsset *)asset presetName:(NSString *)presetName configure:(void (^)(AVAssetExportSession *))prepare success:(void (^)(AVAssetExportSession *, NSURL *))success failure:(void (^)(AVAssetExportSession *, NSError *))failure onFinish:(void (^)(AVAssetExportSession *))finish
 {
     AVAssetExportSession *exportSession = [AVAssetExportSession exportSessionWithAsset:asset presetName:presetName];
+    if (!exportSession) {
+        if (failure) {
+            failure(nil, [self ps_exportErrorWithMessage:@"无法使用指定预设创建导出会话" errorCode:PSErrorCodeExportFailed]);
+        }
+        return;
+    }
     if (prepare) {
         prepare(exportSession);
     }
+    NSURL *outputURL = exportSession.outputURL;
+    if (!outputURL.isFileURL || !exportSession.outputFileType.length) {
+        if (finish) {
+            finish(exportSession);
+        }
+        if (failure) {
+            failure(exportSession, [self ps_exportErrorWithMessage:@"需要指定导出文件 URL 和文件类型" errorCode:PSErrorCodeExportFailed]);
+        }
+        return;
+    }
+    // The native session owns its output and cancellation. Keep its URL and status observable.
     [exportSession exportAsynchronouslyWithCompletionHandler:^{
         AVAssetExportSessionStatus status = exportSession.status;
+        NSError *error = exportSession.error;
+        if (finish) {
+            finish(exportSession);
+        }
         if (status == AVAssetExportSessionStatusCompleted) {
             if (success) {
-                success(exportSession, exportSession.outputURL);
+                success(exportSession, outputURL);
             }
-        } else if (status == AVAssetExportSessionStatusWaiting) {
-            PSLog(@"视频准备导出...");
-        } else if (status == AVAssetExportSessionStatusExporting) {
-            PSLog(@"视频正在导出...");
         } else if (status == AVAssetExportSessionStatusCancelled) {
             PSLog(@"视频导出取消...");
         } else {
             if (failure) {
-                NSError *error = exportSession.error;
-                if (!error) {
-                    NSString *errorMessage = @"由于未知原因暂不支持导出该视频";
-                    error = [self ps_exportErrorWithMessage:errorMessage errorCode:PSErrorCodeExportFailed];
-                }
-                failure(exportSession, error);
+                failure(exportSession, error ?: [self ps_exportErrorWithMessage:@"由于未知原因暂不支持导出该视频" errorCode:PSErrorCodeExportFailed]);
             }
         }
     }];

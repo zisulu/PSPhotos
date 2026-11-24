@@ -7,29 +7,64 @@
 //
 
 #import "PSAVAssetExportSession.h"
+#import "PSDefines.h"
+#import <sys/stat.h>
 
-@interface PSAVAssetExportSession ()
-
-@property (nonatomic, assign, readwrite) float progress;
-
+@interface PSAVExportTask : NSObject
+@property (nonatomic, copy) NSURL *outputURL;
+@property (nonatomic, copy) AVFileType outputFileType;
+@property (nonatomic, copy) NSDictionary *videoInputSettings;
+@property (nonatomic, copy) NSDictionary *videoSettings;
+@property (nonatomic, copy) NSDictionary *audioSettings;
+@property (nonatomic, strong) AVVideoComposition *videoComposition;
+@property (nonatomic, strong) AVAudioMix *audioMix;
+@property (nonatomic, copy) AVAudioTimePitchAlgorithm audioTimePitchAlgorithm;
+@property (nonatomic, copy) NSArray *metadata;
+@property (nonatomic) CMTimeRange timeRange;
+@property (nonatomic) BOOL shouldOptimizeForNetworkUse;
+@property (nonatomic, copy) PSAVExportSessionProgressHandler progressHandler;
+@property (nonatomic, copy) PSAVExportSessionPixelBufferHandler pixelBufferHandler;
+@property (nonatomic, weak) id<PSAVAssetExportSessionDelegate> delegate;
+@property (nonatomic, copy) void (^completionHandler)(NSURL *outputURL);
+@property (nonatomic, strong) PSAVAssetExportSession *session;
+@property (nonatomic, strong) NSURL *workingDirectory;
 @property (nonatomic, strong) AVAssetReader *reader;
+@property (nonatomic, strong) AVAssetReader *interruptReader;
+@property (nonatomic, strong) AVAssetWriter *writer;
 @property (nonatomic, strong) AVAssetReaderVideoCompositionOutput *videoOutput;
 @property (nonatomic, strong) AVAssetReaderAudioMixOutput *audioOutput;
-@property (nonatomic, strong) AVAssetWriter *writer;
 @property (nonatomic, strong) AVAssetWriterInput *videoInput;
-@property (nonatomic, strong) AVAssetWriterInputPixelBufferAdaptor *videoPixelBufferAdaptor;
 @property (nonatomic, strong) AVAssetWriterInput *audioInput;
+@property (nonatomic, strong) AVAssetWriterInputPixelBufferAdaptor *adaptor;
+@property (nonatomic) NSTimeInterval duration;
+@property (nonatomic) BOOL videoContinuationPending;
+@property (nonatomic) BOOL audioContinuationPending;
+@property (nonatomic) BOOL didAppendSample;
+@property (atomic) BOOL cancellationRequested;
+@end
 
-@property (nonatomic, strong) dispatch_queue_t inputQueue;
+@implementation PSAVExportTask
+@end
 
-@property (nonatomic, strong) void (^completionHandler)(void);
-
+@interface PSAVAssetExportSession ()
+@property (atomic, assign, readwrite) float progress;
+@property (atomic, assign, readwrite) AVAssetExportSessionStatus status;
+@property (nullable, atomic, strong, readwrite) NSError *error;
 @end
 
 @implementation PSAVAssetExportSession
 {
-    NSError *_error;
-    NSTimeInterval duration;
+    dispatch_queue_t _exportQueue;
+    PSAVExportTask *_task;
+    PSAVExportTask *_cancelTask;
+}
+
+static NSError *PSExportError(NSString *message)
+{
+    return [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorExportFailed userInfo:@{
+        NSLocalizedDescriptionKey: message,
+        NSLocalizedFailureReasonErrorKey: message,
+    }];
 }
 
 + (instancetype)exportSessionWithAsset:(AVAsset *)asset
@@ -43,6 +78,7 @@
     if (self) {
         _asset = asset;
         _timeRange = CMTimeRangeMake(kCMTimeZero, kCMTimePositiveInfinity);
+        _exportQueue = dispatch_queue_create("com.psphotos.asset-export", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }
@@ -50,421 +86,494 @@
 - (void)exportAsynchronouslyWithCompletionHandler:(void (^)(void))handler
 {
     NSParameterAssert(handler != nil);
-    [self cancelExport];
-    self.completionHandler = handler;
-    
-    if (!self.outputURL) {
-        NSString *errorMessage = @"Output URL not set!";
-        _error = [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorExportFailed userInfo:@{
-            NSLocalizedDescriptionKey : errorMessage,
-            NSLocalizedFailureReasonErrorKey : errorMessage,
-        }];
+    [self ps_startExportWithCompletion:^(__unused NSURL *outputURL) {
         handler();
-        return;
+    }];
+}
+
+- (void)ps_startExportWithCompletion:(void (^)(NSURL *outputURL))handler
+{
+    PSAVExportTask *task = [PSAVExportTask new];
+    task.outputURL = self.outputURL;
+    task.outputFileType = self.outputFileType;
+    task.videoInputSettings = self.videoInputSettings;
+    task.videoSettings = self.videoSettings;
+    task.audioSettings = self.audioSettings;
+    task.videoComposition = self.videoComposition;
+    task.audioMix = self.audioMix;
+    task.audioTimePitchAlgorithm = self.audioTimePitchAlgorithm;
+    task.metadata = self.metadata;
+    task.timeRange = self.timeRange;
+    task.shouldOptimizeForNetworkUse = self.shouldOptimizeForNetworkUse;
+    task.progressHandler = self.progressHandler;
+    task.pixelBufferHandler = self.pixelBufferHandler;
+    task.delegate = self.delegate;
+    task.completionHandler = handler;
+
+    @synchronized (self) {
+        _cancelTask = task;
     }
-    
-    NSError *readerError = nil;
-    self.reader = [AVAssetReader assetReaderWithAsset:self.asset error:&readerError];
-    if (readerError) {
-        _error = readerError;
-        handler();
-        return;
-    }
-    
-    NSError *writerError = nil;
-    self.writer = [AVAssetWriter assetWriterWithURL:self.outputURL fileType:self.outputFileType error:&writerError];
-    if (writerError) {
-        _error = writerError;
-        handler();
-        return;
-    }
-    
-    self.reader.timeRange = self.timeRange;
-    self.writer.shouldOptimizeForNetworkUse = self.shouldOptimizeForNetworkUse;
-    self.writer.metadata = self.metadata;
-    
-    NSArray *videoTracks = [self.asset tracksWithMediaType:AVMediaTypeVideo];
-    
-    
-    if (CMTIME_IS_VALID(self.timeRange.duration) && !CMTIME_IS_POSITIVE_INFINITY(self.timeRange.duration)) {
-        duration = CMTimeGetSeconds(self.timeRange.duration);
-    } else {
-        duration = CMTimeGetSeconds(self.asset.duration);
-    }
-    //
-    // Video output
-    //
-    if (videoTracks.count > 0) {
-        self.videoOutput = [AVAssetReaderVideoCompositionOutput assetReaderVideoCompositionOutputWithVideoTracks:videoTracks videoSettings:self.videoInputSettings];
-        self.videoOutput.alwaysCopiesSampleData = NO;
-        if (self.videoComposition) {
-            self.videoOutput.videoComposition = self.videoComposition;
-        } else {
-            self.videoOutput.videoComposition = [self buildDefaultVideoComposition];
+
+    dispatch_async(_exportQueue, ^{
+        if (self->_task) {
+            [self completeTask:self->_task status:AVAssetExportSessionStatusCancelled error:nil];
         }
-        if ([self.reader canAddOutput:self.videoOutput]) {
-            [self.reader addOutput:self.videoOutput];
+        // Keep a standalone session alive until its terminal callback.
+        task.session = self;
+        self->_task = task;
+        self.error = nil;
+        self.progress = 0;
+        self.status = AVAssetExportSessionStatusWaiting;
+        if (task.cancellationRequested) {
+            [self completeTask:task status:AVAssetExportSessionStatusCancelled error:nil];
+            return;
         }
-        
-        //
-        // Video input
-        //
-        self.videoInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:self.videoSettings];
-        self.videoInput.expectsMediaDataInRealTime = NO;
-        if ([self.writer canAddInput:self.videoInput]) {
-            [self.writer addInput:self.videoInput];
+        if (!task.outputURL.isFileURL || task.outputFileType.length == 0) {
+            [self failTask:task error:PSExportError(@"An output file URL and file type are required.")];
+            return;
         }
-        if (self.pixelBufferHandler || (self.delegate && [self.delegate respondsToSelector:@selector(exportSession:didOutputPixelBuffer:presentationTime:)])) {
-            // If a pixel format was specified in videoInputSettings, use the same pixel format for the render buffers
-            // In practice, kCVPixelFormatType_32BGRA always seems to be the fastest (even when transcoding between YpCbCr formats, such as H.264)
-            // This is despite the fact that the YpCbCr pixel buffers are less than half the size (12 bits/pixel vs. 32 bits/pixel)
-            id pixelFormat = self.videoInputSettings[(__bridge NSString *)kCVPixelBufferPixelFormatTypeKey];
-            if (!pixelFormat) {
-                pixelFormat = @(kCVPixelFormatType_32BGRA);
+        if (!CMTIME_IS_NUMERIC(task.timeRange.start) ||
+            (!CMTIME_IS_POSITIVE_INFINITY(task.timeRange.duration) &&
+             (!CMTIME_IS_NUMERIC(task.timeRange.duration) || CMTimeCompare(task.timeRange.duration, kCMTimeZero) <= 0))) {
+            [self failTask:task error:PSExportError(@"The export time range is invalid.")];
+            return;
+        }
+        [self loadTracksForTask:task videoTracks:nil];
+    });
+}
+
+- (void)loadTracksForTask:(PSAVExportTask *)task videoTracks:(NSArray<AVAssetTrack *> *)videoTracks
+{
+    __weak typeof(self) weakSelf = self;
+    __weak PSAVExportTask *weakTask = task;
+    dispatch_queue_t queue = _exportQueue;
+    [self.asset loadTracksWithMediaType:(videoTracks ? AVMediaTypeAudio : AVMediaTypeVideo) completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *error) {
+        dispatch_async(queue, ^{
+            typeof(self) self = weakSelf;
+            PSAVExportTask *task = weakTask;
+            if (!self || !task || self->_task != task) {
+                return;
             }
-            NSDictionary *pixelBufferAttributes = @{
-                (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey       : pixelFormat,
-                (__bridge NSString *)kCVPixelBufferWidthKey                 : @(self.videoOutput.videoComposition.renderSize.width),
-                (__bridge NSString *)kCVPixelBufferHeightKey                : @(self.videoOutput.videoComposition.renderSize.height),
-                @"IOSurfaceOpenGLESTextureCompatibility"                    : @YES,
-                @"IOSurfaceOpenGLESFBOCompatibility"                        : @YES,
+            if (error || !tracks) {
+                [self failTask:task error:error ?: PSExportError(@"The asset tracks could not be loaded.")];
+            } else if (!videoTracks) {
+                [self loadTracksForTask:task videoTracks:tracks];
+            } else {
+                NSError *setupError = nil;
+                @try {
+                    setupError = [self prepareTask:task videoTracks:videoTracks audioTracks:tracks];
+                } @catch (NSException *exception) {
+                    if (![exception.name isEqualToString:NSInvalidArgumentException] && ![exception.name isEqualToString:NSInternalInconsistencyException]) {
+                        @throw;
+                    }
+                    setupError = PSExportError(exception.reason ?: @"The export configuration is invalid.");
+                }
+                if (setupError) {
+                    [self failTask:task error:setupError];
+                } else {
+                    self.status = AVAssetExportSessionStatusExporting;
+                    if (task.cancellationRequested) {
+                        [self completeTask:task status:AVAssetExportSessionStatusCancelled error:nil];
+                        return;
+                    }
+                    [self requestSamplesForTask:task video:YES];
+                    [self requestSamplesForTask:task video:NO];
+                    [self monitorWritingForTask:task];
+                }
+            }
+        });
+    }];
+}
+
+- (NSError *)prepareTask:(PSAVExportTask *)task videoTracks:(NSArray<AVAssetTrack *> *)videoTracks audioTracks:(NSArray<AVAssetTrack *> *)audioTracks
+{
+    if (videoTracks.count == 0 && audioTracks.count == 0) {
+        return PSExportError(@"The asset has no audio or video tracks.");
+    }
+
+    struct stat info;
+    if (lstat(task.outputURL.fileSystemRepresentation, &info) == 0) {
+        return [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteFileExistsError userInfo:@{NSURLErrorKey: task.outputURL}];
+    }
+
+    NSError *error = nil;
+    NSURL *directory = [[task.outputURL URLByDeletingLastPathComponent] URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+    if (![[NSFileManager defaultManager] createDirectoryAtURL:directory withIntermediateDirectories:NO attributes:nil error:&error]) {
+        return error ?: PSExportError(@"The export working directory could not be created.");
+    }
+    task.workingDirectory = directory;
+    NSURL *workingURL = [directory URLByAppendingPathComponent:task.outputURL.lastPathComponent isDirectory:NO];
+    task.reader = [AVAssetReader assetReaderWithAsset:self.asset error:&error];
+    if (!task.reader) {
+        return error ?: PSExportError(@"The asset reader could not be created.");
+    }
+    task.writer = [AVAssetWriter assetWriterWithURL:workingURL fileType:task.outputFileType error:&error];
+    if (!task.writer) {
+        return error ?: PSExportError(@"The asset writer could not be created.");
+    }
+
+    task.reader.timeRange = task.timeRange;
+    task.writer.shouldOptimizeForNetworkUse = task.shouldOptimizeForNetworkUse;
+    task.writer.metadata = task.metadata;
+    CMTime assetDuration = self.asset.duration;
+    task.duration = CMTimeGetSeconds(CMTIME_IS_NUMERIC(task.timeRange.duration) ? task.timeRange.duration : CMTimeSubtract(assetDuration, task.timeRange.start));
+
+    if (videoTracks.count > 0) {
+        task.videoOutput = [AVAssetReaderVideoCompositionOutput assetReaderVideoCompositionOutputWithVideoTracks:videoTracks videoSettings:task.videoInputSettings];
+        task.videoOutput.alwaysCopiesSampleData = NO;
+        task.videoOutput.videoComposition = task.videoComposition ?: [self buildDefaultVideoCompositionWithTrack:videoTracks.firstObject settings:task.videoSettings duration:assetDuration];
+        if (![task.reader canAddOutput:task.videoOutput]) {
+            return PSExportError(@"The video output could not be added to the reader.");
+        }
+        [task.reader addOutput:task.videoOutput];
+
+        NSDictionary *videoSettings = task.videoSettings;
+        NSDictionary *compression = videoSettings[AVVideoCompressionPropertiesKey];
+        NSNumber *legacyFrameRate = compression[AVVideoAverageNonDroppableFrameRateKey];
+        if ([videoSettings[AVVideoCodecKey] isEqual:AVVideoCodecTypeH264] && legacyFrameRate) {
+            // Older callers supplied this key to set the composition's frame rate.
+            NSMutableDictionary *writerCompression = [compression mutableCopy];
+            [writerCompression removeObjectForKey:AVVideoAverageNonDroppableFrameRateKey];
+            if (!writerCompression[AVVideoExpectedSourceFrameRateKey] && legacyFrameRate.doubleValue > 0) {
+                writerCompression[AVVideoExpectedSourceFrameRateKey] = legacyFrameRate;
+            }
+            NSMutableDictionary *writerSettings = [videoSettings mutableCopy];
+            writerSettings[AVVideoCompressionPropertiesKey] = writerCompression;
+            videoSettings = writerSettings;
+        }
+        task.videoInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:videoSettings];
+        if (![task.writer canAddInput:task.videoInput]) {
+            return PSExportError(@"The video input could not be added to the writer.");
+        }
+        [task.writer addInput:task.videoInput];
+        if (task.pixelBufferHandler || [task.delegate respondsToSelector:@selector(exportSession:processPixelBuffer:elapsedTime:)]) {
+            id pixelFormat = task.videoInputSettings[(__bridge NSString *)kCVPixelBufferPixelFormatTypeKey] ?: @(kCVPixelFormatType_32BGRA);
+            CGSize size = task.videoOutput.videoComposition.renderSize;
+            NSDictionary *attributes = @{
+                (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey: pixelFormat,
+                (__bridge NSString *)kCVPixelBufferWidthKey: @(size.width),
+                (__bridge NSString *)kCVPixelBufferHeightKey: @(size.height),
+                @"IOSurfaceOpenGLESTextureCompatibility": @YES,
+                @"IOSurfaceOpenGLESFBOCompatibility": @YES,
             };
-            self.videoPixelBufferAdaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:self.videoInput sourcePixelBufferAttributes:pixelBufferAttributes];
+            task.adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:task.videoInput sourcePixelBufferAttributes:attributes];
         }
     }
-    
-    //
-    //Audio output
-    //
-    NSArray *audioTracks = [self.asset tracksWithMediaType:AVMediaTypeAudio];
+
     if (audioTracks.count > 0) {
-        self.audioOutput = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:audioTracks audioSettings:nil];
-        AVAudioTimePitchAlgorithm audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmSpectral;
-        if (self.audioTimePitchAlgorithm) {
-            audioTimePitchAlgorithm = self.audioTimePitchAlgorithm;
+        task.audioOutput = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:audioTracks audioSettings:nil];
+        task.audioOutput.audioTimePitchAlgorithm = task.audioTimePitchAlgorithm ?: AVAudioTimePitchAlgorithmSpectral;
+        task.audioOutput.alwaysCopiesSampleData = NO;
+        task.audioOutput.audioMix = task.audioMix;
+        if (![task.reader canAddOutput:task.audioOutput]) {
+            return PSExportError(@"The audio output could not be added to the reader.");
         }
-        self.audioOutput.audioTimePitchAlgorithm = audioTimePitchAlgorithm;
-        self.audioOutput.alwaysCopiesSampleData = NO;
-        self.audioOutput.audioMix = self.audioMix;
-        if ([self.reader canAddOutput:self.audioOutput]) {
-            [self.reader addOutput:self.audioOutput];
+        [task.reader addOutput:task.audioOutput];
+        task.audioInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:task.audioSettings];
+        if (![task.writer canAddInput:task.audioInput]) {
+            return PSExportError(@"The audio input could not be added to the writer.");
         }
-    } else {
-        // Just in case this gets reused
-        self.audioOutput = nil;
+        [task.writer addInput:task.audioInput];
     }
-    
-    //
-    // Audio input
-    //
-    if (self.audioOutput) {
-        self.audioInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:self.audioSettings];
-        self.audioInput.expectsMediaDataInRealTime = NO;
-        if ([self.writer canAddInput:self.audioInput]) {
-            [self.writer addInput:self.audioInput];
+
+    if (![task.writer startWriting] || ![task.reader startReading]) {
+        return task.writer.error ?: task.reader.error ?: PSExportError(@"The asset reader or writer could not start.");
+    }
+    @synchronized (self) {
+        if (task.cancellationRequested) {
+            [task.reader cancelReading];
+        } else {
+            task.interruptReader = task.reader;
         }
     }
-    
-    [self.writer startWriting];
-    [self.reader startReading];
-    [self.writer startSessionAtSourceTime:self.timeRange.start];
-    
-    __block BOOL videoCompleted = NO;
-    __block BOOL audioCompleted = NO;
-    __weak typeof(self) wself = self;
-    self.inputQueue = dispatch_queue_create("VideoEncoderInputQueue", DISPATCH_QUEUE_SERIAL);
-    if (videoTracks.count > 0) {
-        [self.videoInput requestMediaDataWhenReadyOnQueue:self.inputQueue usingBlock:^{
-            if (![wself encodeReadySamplesFromOutput:wself.videoOutput toInput:wself.videoInput]) {
-                @synchronized(wself) {
-                    videoCompleted = YES;
-                    if (audioCompleted) {
-                        [wself finish];
-                    }
-                }
-            }
-        }];
-    } else {
-        videoCompleted = YES;
-    }
-    
-    if (!self.audioOutput) {
-        audioCompleted = YES;
-    } else {
-        [self.audioInput requestMediaDataWhenReadyOnQueue:self.inputQueue usingBlock:^{
-            if (![wself encodeReadySamplesFromOutput:wself.audioOutput toInput:wself.audioInput]) {
-                @synchronized(wself) {
-                    audioCompleted = YES;
-                    if (videoCompleted) {
-                        [wself finish];
-                    }
-                }
-            }
-        }];
-    }
+    [task.writer startSessionAtSourceTime:task.timeRange.start];
+    return nil;
 }
 
-- (BOOL)encodeReadySamplesFromOutput:(AVAssetReaderOutput *)output toInput:(AVAssetWriterInput *)input
+- (void)monitorWritingForTask:(PSAVExportTask *)task
 {
-    while (input.isReadyForMoreMediaData) {
+    __weak typeof(self) weakSelf = self;
+    __weak PSAVExportTask *weakTask = task;
+    // A writer that fails under backpressure may stop making readiness callbacks.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), _exportQueue, ^{
+        typeof(self) self = weakSelf;
+        PSAVExportTask *task = weakTask;
+        if (!self || !task || self->_task != task || task.cancellationRequested || (!task.videoInput && !task.audioInput)) {
+            return;
+        }
+        if (task.writer.status != AVAssetWriterStatusWriting || task.reader.status == AVAssetReaderStatusFailed || task.reader.status == AVAssetReaderStatusCancelled) {
+            [self failTask:task error:task.writer.error ?: task.reader.error];
+        } else {
+            [self monitorWritingForTask:task];
+        }
+    });
+}
+
+- (void)requestSamplesForTask:(PSAVExportTask *)task video:(BOOL)video
+{
+    AVAssetWriterInput *input = video ? task.videoInput : task.audioInput;
+    __weak typeof(self) weakSelf = self;
+    __weak PSAVExportTask *weakTask = task;
+    [input requestMediaDataWhenReadyOnQueue:_exportQueue usingBlock:^{
+        typeof(self) self = weakSelf;
+        PSAVExportTask *task = weakTask;
+        if (self && task && self->_task == task && !(video ? task.videoContinuationPending : task.audioContinuationPending)) {
+            [self encodeSamplesForTask:task video:video];
+        }
+    }];
+}
+
+- (void)encodeSamplesForTask:(PSAVExportTask *)task video:(BOOL)video
+{
+    AVAssetWriterInput *input = video ? task.videoInput : task.audioInput;
+    AVAssetReaderOutput *output = video ? (AVAssetReaderOutput *)task.videoOutput : task.audioOutput;
+    if (!input || task.cancellationRequested) {
+        return;
+    }
+    for (NSUInteger i = 0; i < 16; i++) {
         @autoreleasepool {
-            if (self.progress > 0.99f) {
-                //copyNextSampleBuffer在遇到某些特殊视频会挂起，目前暂时没有解决方案，暂时舍弃最后一部分
-                [input markAsFinished];
-                return NO;
+            if (task.writer.status != AVAssetWriterStatusWriting || task.reader.status == AVAssetReaderStatusFailed || task.reader.status == AVAssetReaderStatusCancelled) {
+                [self failTask:task error:task.writer.error ?: task.reader.error];
+                return;
             }
-            CMSampleBufferRef sampleBuffer = [output copyNextSampleBuffer];
-            if (sampleBuffer) {
-                BOOL handled = NO;
-                BOOL error = NO;
-                
-                if (self.reader.status != AVAssetReaderStatusReading || self.writer.status != AVAssetWriterStatusWriting) {
-                    handled = YES;
-                    error = YES;
+            if (!input.isReadyForMoreMediaData) {
+                return;
+            }
+
+            CMSampleBufferRef sample = [output copyNextSampleBuffer];
+            if (task.cancellationRequested) {
+                if (sample) CFRelease(sample);
+                [self completeTask:task status:AVAssetExportSessionStatusCancelled error:nil];
+                return;
+            }
+            if (!sample) {
+                if (task.reader.status == AVAssetReaderStatusFailed || task.reader.status == AVAssetReaderStatusCancelled || task.writer.status != AVAssetWriterStatusWriting) {
+                    [self failTask:task error:task.reader.error ?: task.writer.error];
+                    return;
                 }
-                
-                if (!handled && self.videoOutput == output) {
-                    // update the video progress
-                    CMTime presentationTimeStamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
-                    presentationTimeStamp = CMTimeSubtract(presentationTimeStamp, self.timeRange.start);
-                    self.progress = duration == 0 ? 1 : CMTimeGetSeconds(presentationTimeStamp) / duration;
-                    
-                    if (self.processBlock) {
-                        self.processBlock(self, self.progress);
-                    }
-                    
-                    if (self.pixelBufferHandler) {
-                        CVPixelBufferRef pixelBuffer = (CVPixelBufferRef)CMSampleBufferGetImageBuffer(sampleBuffer);
-                        pixelBuffer = self.pixelBufferHandler(self, pixelBuffer, presentationTimeStamp);
-                        if (![self.videoPixelBufferAdaptor appendPixelBuffer:pixelBuffer withPresentationTime:presentationTimeStamp]) {
-                            error = YES;
-                        }
-                        handled = YES;
-                    } else if (self.delegate && [self.delegate respondsToSelector:@selector(exportSession:didOutputPixelBuffer:presentationTime:)]) {
-                        CVPixelBufferRef pixelBuffer = (CVPixelBufferRef)CMSampleBufferGetImageBuffer(sampleBuffer);
-                        pixelBuffer = [self.delegate exportSession:self didOutputPixelBuffer:pixelBuffer presentationTime:presentationTimeStamp];
-                        if (![self.videoPixelBufferAdaptor appendPixelBuffer:pixelBuffer withPresentationTime:presentationTimeStamp]) {
-                            error = YES;
-                        }
-                        handled = YES;
-                    }
+                [input markAsFinished];
+                if (video) {
+                    task.videoInput = nil;
+                } else {
+                    task.audioInput = nil;
                 }
-                if (!handled && ![input appendSampleBuffer:sampleBuffer]) {
-                    error = YES;
+                if (!task.videoInput && !task.audioInput) {
+                    [self finishWritingForTask:task];
                 }
-                CFRelease(sampleBuffer);
-                
-                if (error) {
-                    return NO;
+                return;
+            }
+
+            CMTime timestamp = CMSampleBufferGetPresentationTimeStamp(sample);
+            CMTime elapsed = CMTimeSubtract(timestamp, task.timeRange.start);
+            if (video) {
+                double fraction = CMTimeGetSeconds(elapsed) / task.duration;
+                if (isfinite(fraction) && task.duration > 0) {
+                    self.progress = MAX(self.progress, (float)MIN(1.0, fraction));
                 }
+                if (!task.cancellationRequested && task.progressHandler) {
+                    task.progressHandler(self, self.progress);
+                }
+            }
+            if (task.cancellationRequested) {
+                CFRelease(sample);
+                return;
+            }
+
+            BOOL appended;
+            id<PSAVAssetExportSessionDelegate> delegate = task.delegate;
+            if (video && (task.pixelBufferHandler || [delegate respondsToSelector:@selector(exportSession:processPixelBuffer:elapsedTime:)])) {
+                CVPixelBufferRef pixelBuffer = CMSampleBufferGetImageBuffer(sample);
+                if (pixelBuffer) {
+                    pixelBuffer = task.pixelBufferHandler ? task.pixelBufferHandler(self, pixelBuffer, elapsed) :
+                        [delegate exportSession:self processPixelBuffer:pixelBuffer elapsedTime:elapsed];
+                }
+                if (task.cancellationRequested) {
+                    CFRelease(sample);
+                    return;
+                }
+                appended = pixelBuffer && [task.adaptor appendPixelBuffer:pixelBuffer withPresentationTime:timestamp];
             } else {
-                [input markAsFinished];
-                return NO;
+                appended = [input appendSampleBuffer:sample];
             }
+            CFRelease(sample);
+            if (!appended) {
+                [self failTask:task error:task.writer.error ?: task.reader.error ?: PSExportError(@"A media sample could not be written.")];
+                return;
+            }
+            task.didAppendSample = YES;
         }
     }
-    return YES;
+
+    // Yield for cancel and the other input, even if AVFoundation remains ready.
+    if (video) {
+        task.videoContinuationPending = YES;
+    } else {
+        task.audioContinuationPending = YES;
+    }
+    dispatch_async(_exportQueue, ^{
+        if (self->_task != task) {
+            return;
+        }
+        if (video) {
+            task.videoContinuationPending = NO;
+        } else {
+            task.audioContinuationPending = NO;
+        }
+        [self encodeSamplesForTask:task video:video];
+    });
 }
 
-- (AVMutableVideoComposition *)buildDefaultVideoComposition
+- (AVMutableVideoComposition *)buildDefaultVideoCompositionWithTrack:(AVAssetTrack *)videoTrack settings:(NSDictionary *)settings duration:(CMTime)assetDuration
 {
-    AVMutableVideoComposition *videoComposition = [AVMutableVideoComposition videoComposition];
-    AVAssetTrack *videoTrack = [[self.asset tracksWithMediaType:AVMediaTypeVideo] objectAtIndex:0];
-    
-    // get the frame rate from videoSettings, if not set then try to get it from the video track,
-    // if not set (mainly when asset is AVComposition) then use the default frame rate of 30
-    float trackFrameRate = 0;
-    if (self.videoSettings) {
-        NSDictionary *videoCompressionProperties = [self.videoSettings objectForKey:AVVideoCompressionPropertiesKey];
-        if (videoCompressionProperties) {
-            NSNumber *frameRate = [videoCompressionProperties objectForKey:AVVideoAverageNonDroppableFrameRateKey];
-            if (frameRate) {
-                trackFrameRate = [frameRate floatValue];
-            } else {
-                trackFrameRate = [videoTrack nominalFrameRate];
-            }
-        }
-    } else {
-        trackFrameRate = [videoTrack nominalFrameRate];
+    AVMutableVideoComposition *composition = [AVMutableVideoComposition videoComposition];
+    NSDictionary *compression = settings[AVVideoCompressionPropertiesKey];
+    NSNumber *frameRate = compression[AVVideoAverageNonDroppableFrameRateKey] ?: compression[AVVideoExpectedSourceFrameRateKey];
+    double trackFrameRate = 30;
+    if (frameRate) {
+        trackFrameRate = frameRate.doubleValue;
+    } else if (!settings || compression) {
+        trackFrameRate = videoTrack.nominalFrameRate;
     }
-    
-    if (trackFrameRate == 0) {
-        trackFrameRate = 30;
-    }
-    
-    videoComposition.frameDuration = CMTimeMake(1, trackFrameRate);
-    CGSize targetSize = CGSizeMake([self.videoSettings[AVVideoWidthKey] floatValue], [self.videoSettings[AVVideoHeightKey] floatValue]);
-    CGSize naturalSize = [videoTrack naturalSize];
+    composition.frameDuration = CMTimeMake(1, isfinite(trackFrameRate) && trackFrameRate >= 1 && trackFrameRate < INT32_MAX ? (int32_t)trackFrameRate : 30);
+    CGSize targetSize = CGSizeMake([settings[AVVideoWidthKey] floatValue], [settings[AVVideoHeightKey] floatValue]);
+    CGSize naturalSize = videoTrack.naturalSize;
     CGAffineTransform transform = videoTrack.preferredTransform;
-    
-    // https://github.com/rs/SDAVAssetExportSession/issues/79
-    CGRect rect = {{0, 0}, naturalSize};
-    CGRect transformedRect = CGRectApplyAffineTransform(rect, transform);
-    // transformedRect should have origin at 0 if correct; otherwise add offset to correct it
+
+    // Preserve the original orientation corrections for rotated source tracks.
+    CGRect transformedRect = CGRectApplyAffineTransform((CGRect){{0, 0}, naturalSize}, transform);
     transform.tx -= transformedRect.origin.x;
     transform.ty -= transformedRect.origin.y;
-    
-    // Workaround radar 31928389, see https://github.com/rs/SDAVAssetExportSession/pull/70 for more info
     if (transform.ty == -560) {
         transform.ty = 0;
     }
-    
     if (transform.tx == -560) {
         transform.tx = 0;
     }
-    
-    CGFloat videoAngleInDegree  = atan2(transform.b, transform.a) * 180 / M_PI;
-    if (videoAngleInDegree == 90 || videoAngleInDegree == -90) {
-        CGFloat width = naturalSize.width;
-        naturalSize.width = naturalSize.height;
-        naturalSize.height = width;
+    CGFloat angle = atan2(transform.b, transform.a) * 180 / M_PI;
+    if (angle == 90 || angle == -90) {
+        naturalSize = CGSizeMake(naturalSize.height, naturalSize.width);
     }
-    
-    //Fix issues related to https://github.com/rs/SDAVAssetExportSession/issues/91
-    if (videoAngleInDegree == 90 && transform.tx == 0) {
+    if (angle == 90 && transform.tx == 0) {
         transform.tx = naturalSize.width;
     }
-    
-    if (videoAngleInDegree == -90 && transform.ty == 0) {
+    if (angle == -90 && transform.ty == 0) {
         transform.ty = naturalSize.height;
     }
-    
-    videoComposition.renderSize = naturalSize;
-    // center inside
-    {
-        float ratio;
-        float xratio = targetSize.width / naturalSize.width;
-        float yratio = targetSize.height / naturalSize.height;
-        ratio = MIN(xratio, yratio);
-        
-        float postWidth = naturalSize.width * ratio;
-        float postHeight = naturalSize.height * ratio;
-        float transx = (targetSize.width - postWidth) / 2;
-        float transy = (targetSize.height - postHeight) / 2;
-        
-        CGAffineTransform matrix = CGAffineTransformMakeTranslation(transx / xratio, transy / yratio);
-        matrix = CGAffineTransformScale(matrix, ratio / xratio, ratio / yratio);
-        transform = CGAffineTransformConcat(transform, matrix);
+
+    composition.renderSize = naturalSize;
+    if (targetSize.width > 0 && targetSize.height > 0 && naturalSize.width > 0 && naturalSize.height > 0) {
+        CGFloat xRatio = targetSize.width / naturalSize.width;
+        CGFloat yRatio = targetSize.height / naturalSize.height;
+        CGFloat ratio = MIN(xRatio, yRatio);
+        CGFloat x = (targetSize.width - naturalSize.width * ratio) / 2;
+        CGFloat y = (targetSize.height - naturalSize.height * ratio) / 2;
+        CGAffineTransform matrix = CGAffineTransformMakeTranslation(x / xRatio, y / yRatio);
+        transform = CGAffineTransformConcat(transform, CGAffineTransformScale(matrix, ratio / xRatio, ratio / yRatio));
     }
-    
-    // Make a "pass through video track" video composition.
-    AVMutableVideoCompositionInstruction *passThroughInstruction = [AVMutableVideoCompositionInstruction videoCompositionInstruction];
-    passThroughInstruction.timeRange = CMTimeRangeMake(kCMTimeZero, self.asset.duration);
-    
-    AVMutableVideoCompositionLayerInstruction *passThroughLayer = [AVMutableVideoCompositionLayerInstruction videoCompositionLayerInstructionWithAssetTrack:videoTrack];
-    
-    [passThroughLayer setTransform:transform atTime:kCMTimeZero];
-    
-    passThroughInstruction.layerInstructions = @[passThroughLayer];
-    videoComposition.instructions = @[passThroughInstruction];
-    
-    return videoComposition;
+
+    AVMutableVideoCompositionInstruction *instruction = [AVMutableVideoCompositionInstruction videoCompositionInstruction];
+    instruction.timeRange = CMTimeRangeMake(kCMTimeZero, assetDuration);
+    AVMutableVideoCompositionLayerInstruction *layer = [AVMutableVideoCompositionLayerInstruction videoCompositionLayerInstructionWithAssetTrack:videoTrack];
+    [layer setTransform:transform atTime:kCMTimeZero];
+    instruction.layerInstructions = @[layer];
+    composition.instructions = @[instruction];
+    return composition;
 }
 
-- (void)finish
+- (void)finishWritingForTask:(PSAVExportTask *)task
 {
-    // Synchronized block to ensure we never cancel the writer before calling finishWritingWithCompletionHandler
-    if (self.reader.status == AVAssetReaderStatusCancelled || self.writer.status == AVAssetWriterStatusCancelled) {
+    if (!task.didAppendSample) {
+        [self failTask:task error:PSExportError(@"The export time range contains no media samples.")];
         return;
     }
-    
-    if (self.writer.status == AVAssetWriterStatusFailed) {
-        [self complete];
-    } else if (self.reader.status == AVAssetReaderStatusFailed) {
-        [self.writer cancelWriting];
-        [self complete];
-    } else {
-        [self.writer finishWritingWithCompletionHandler:^{
-            [self complete];
-        }];
-    }
+    __weak typeof(self) weakSelf = self;
+    __weak PSAVExportTask *weakTask = task;
+    dispatch_queue_t queue = _exportQueue;
+    [task.writer finishWritingWithCompletionHandler:^{
+        dispatch_async(queue, ^{
+            typeof(self) self = weakSelf;
+            PSAVExportTask *task = weakTask;
+            if (!self || !task || self->_task != task) {
+                return;
+            }
+            if (task.cancellationRequested) {
+                return;
+            }
+            if (task.writer.status != AVAssetWriterStatusCompleted || task.reader.status == AVAssetReaderStatusFailed) {
+                [self failTask:task error:task.writer.error ?: task.reader.error];
+                return;
+            }
+            [self completeTask:task status:AVAssetExportSessionStatusCompleted error:nil];
+        });
+    }];
 }
 
-- (void)complete
+- (void)failTask:(PSAVExportTask *)task error:(NSError *)error
 {
-    if (self.writer.status == AVAssetWriterStatusFailed || self.writer.status == AVAssetWriterStatusCancelled) {
-        [[NSFileManager defaultManager] removeItemAtURL:self.outputURL error:nil];
-    }
-    
-    if (self.completionHandler) {
-        self.completionHandler();
-        self.completionHandler = nil;
-    }
+    [self completeTask:task status:AVAssetExportSessionStatusFailed error:error ?: PSExportError(@"The asset could not be exported.")];
 }
 
-- (NSError *)error
+- (void)completeTask:(PSAVExportTask *)task status:(AVAssetExportSessionStatus)status error:(NSError *)error
 {
-    if (_error) {
-        return _error;
-    } else {
-        return self.writer.error ? self.writer.error : self.reader.error;
-    }
-}
-
-- (AVAssetExportSessionStatus)status
-{
-    AVAssetExportSessionStatus status = AVAssetExportSessionStatusUnknown;
-    switch (self.writer.status) {
-        case AVAssetWriterStatusUnknown:
-        {
-            status = AVAssetExportSessionStatusUnknown;
+    @synchronized (self) {
+        if (_task != task) {
+            return;
         }
-            break;
-        case AVAssetWriterStatusWriting:
-        {
-            status = AVAssetExportSessionStatusExporting;
-        }
-            break;
-        case AVAssetWriterStatusFailed:
-        {
-            status = AVAssetExportSessionStatusFailed;
-        }
-            break;
-        case AVAssetWriterStatusCompleted:
-        {
-            status = AVAssetExportSessionStatusCompleted;
-        }
-            break;
-        case AVAssetWriterStatusCancelled:
-        {
+        if (task.cancellationRequested) {
             status = AVAssetExportSessionStatusCancelled;
+            error = nil;
+        } else if (status == AVAssetExportSessionStatusCompleted &&
+                   renamex_np(task.writer.outputURL.fileSystemRepresentation, task.outputURL.fileSystemRepresentation, RENAME_EXCL) != 0) {
+            status = AVAssetExportSessionStatusFailed;
+            error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSURLErrorKey: task.outputURL}];
         }
-            break;
-            
-        default:
-        {
-            status = AVAssetExportSessionStatusUnknown;
+        _task = nil;
+        task.interruptReader = nil;
+        if (_cancelTask == task) {
+            _cancelTask = nil;
         }
-            break;
     }
-    return status;
+    if (task.reader.status == AVAssetReaderStatusReading) {
+        [task.reader cancelReading];
+    }
+    if (task.writer.status == AVAssetWriterStatusWriting) {
+        [task.writer cancelWriting];
+    }
+    if (task.workingDirectory) {
+        NSError *cleanupError = nil;
+        if (![[NSFileManager defaultManager] removeItemAtURL:task.workingDirectory error:&cleanupError]) {
+            PSLog(@"Export temporary directory cleanup failed: %@", cleanupError.domain);
+        }
+    }
+    self.error = error;
+    if (status == AVAssetExportSessionStatusCompleted) {
+        self.progress = 1;
+    }
+    self.status = status;
+    void (^handler)(NSURL *) = task.completionHandler;
+    task.completionHandler = nil;
+    task.session = nil;
+    handler(task.outputURL);
 }
 
 - (void)cancelExport
 {
-    if (self.inputQueue) {
-        dispatch_async(self.inputQueue, ^{
-            [self.writer cancelWriting];
-            [self.reader cancelReading];
-            [self complete];
-            [self reset];
-        });
+    PSAVExportTask *task;
+    @synchronized (self) {
+        task = _cancelTask;
+        if (!task || task.cancellationRequested) {
+            return;
+        }
+        task.cancellationRequested = YES;
+        // The reader is published only after startReading; cancellation must not
+        // wait for copyNextSampleBuffer on the export queue.
+        if (task.interruptReader) {
+            [task.interruptReader cancelReading];
+        }
     }
-}
-
-- (void)reset
-{
-    _error = nil;
-    self.progress = 0;
-    self.reader = nil;
-    self.videoOutput = nil;
-    self.audioOutput = nil;
-    self.writer = nil;
-    self.videoInput = nil;
-    self.videoPixelBufferAdaptor = nil;
-    self.audioInput = nil;
-    self.inputQueue = nil;
-    self.completionHandler = nil;
+    dispatch_async(_exportQueue, ^{
+        [self completeTask:task status:AVAssetExportSessionStatusCancelled error:nil];
+    });
 }
 
 @end

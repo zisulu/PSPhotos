@@ -12,7 +12,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface AVAssetExportSession (PSExtends)
 
-+ (void)ps_exportAsset:(AVAsset *)asset presetName:(NSString *)presetName onPrepare:(void(^)(AVAssetExportSession *session))prepare onSuccess:(void(^_Nullable)(AVAssetExportSession *session, NSURL *outputURL))success onFailure:(void(^_Nullable)(AVAssetExportSession *_Nullable session, NSError *error))failure;
+/// Preparation and validation failures run inline. Export results use AVFoundation's callback queue.
+/// Cancellation calls neither success nor failure. Use a unique, unused output URL for each export.
++ (void)ps_exportAsset:(AVAsset *)asset presetName:(NSString *)presetName configure:(void(^_Nullable)(AVAssetExportSession *session))prepare success:(void(^_Nullable)(AVAssetExportSession *session, NSURL *outputURL))success failure:(void(^_Nullable)(AVAssetExportSession *_Nullable session, NSError *error))failure;
 
 @end
 

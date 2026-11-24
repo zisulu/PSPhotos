@@ -10,7 +10,19 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+typedef NS_ENUM(NSInteger, PSMicrophonePermission) {
+    PSMicrophonePermissionUndetermined,
+    PSMicrophonePermissionDenied,
+    PSMicrophonePermissionGranted,
+};
+
 @interface AVAudioSession (PSExtends)
+
+/// 返回当前麦克风权限状态，不触发系统提示。
++ (PSMicrophonePermission)ps_microphonePermission;
+
+/// 请求麦克风权限，结果始终异步在主队列回调一次。调用方须配置 NSMicrophoneUsageDescription。
++ (void)ps_requestMicrophonePermissionWithCompletion:(void (^)(PSMicrophonePermission permission))completion;
 
 /// 检查当前 AVAudioSession 的 category 配置是否可以播放音频。
 /// @return 当为 AVAudioSessionCategoryAmbient,AVAudioSessionCategorySoloAmbient, AVAudioSessionCategoryPlayback,

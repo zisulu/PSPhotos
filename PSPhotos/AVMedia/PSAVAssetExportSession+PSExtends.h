@@ -27,7 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
  [[PHImageManager defaultManager] requestAVAssetForVideo:model.asset options:requestOptions resultHandler:^(AVAsset * _Nullable asset, AVAudioMix * _Nullable audioMix, NSDictionary * _Nullable info) {
  if (asset && [asset isKindOfClass:[AVURLAsset class]]) {
  PSLog(@"视频信息%@ --- %@", info, [asset metadata]);
- [PSAVAssetExportSession ps_exportAsset:asset onPrepare:^(PSAVAssetExportSession * _Nonnull session) {
+  [PSAVAssetExportSession ps_exportAsset:asset configure:^(PSAVAssetExportSession * _Nonnull session) {
  AVURLAsset * urlAsset = (AVURLAsset *)session.asset;
  NSNumber * size = nil;
  [urlAsset.URL getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
@@ -67,21 +67,21 @@ NS_ASSUME_NONNULL_BEGIN
  AVEncoderBitRateKey   : @128000,
  };
  session.audioSettings = audioSettings;
- [session setProcessBlock:^(PSAVAssetExportSession * _Nonnull session, float progress) {
+  [session setProgressHandler:^(PSAVAssetExportSession * _Nonnull session, float progress) {
  PSLog(@"视频导出进度%@", @(progress));
  }];
- } onSuccess:^(PSAVAssetExportSession * _Nonnull session, NSURL * _Nonnull outputURL) {
+  } success:^(PSAVAssetExportSession * _Nonnull session, NSURL * _Nonnull outputURL) {
  AVURLAsset *outputAsset = [AVURLAsset assetWithURL:outputURL];
  NSNumber *size = nil;
  [outputAsset.URL getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
  CGFloat fileSize = [size floatValue]/(1000.0f * 1000.0f);
  PSLog(@"视频导出后的大小%@", @(fileSize));
- [PhotosService saveVideoWithURL:outputURL toAlbum:@"视频转码" onCompletion:^(NSError * _Nullable error) {
+  [PhotosService saveVideoWithURL:outputURL toAlbum:@"视频转码" completion:^(NSError * _Nullable error) {
  if (error) {
  PSLog(@"视频转码失败：%@", error);
  }
  }];
- } onFailure:^(PSAVAssetExportSession * _Nonnull session, NSError * _Nonnull error) {
+  } failure:^(PSAVAssetExportSession * _Nonnull session, NSError * _Nonnull error) {
  PSLog(@"视频导出失败%@", error);
  }];
  } else {
@@ -91,7 +91,8 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface PSAVAssetExportSession (PSExtends)
 
-+ (void)ps_exportAsset:(AVAsset *)asset onPrepare:(void(^)(PSAVAssetExportSession *session))prepare onSuccess:(void(^_Nullable)(PSAVAssetExportSession *session, NSURL *outputURL))success onFailure:(void(^_Nullable)(PSAVAssetExportSession *session, NSError *error))failure;
+/// Preparation runs inline. Success and failure run on the export queue. Cancellation calls neither.
++ (void)ps_exportAsset:(AVAsset *)asset configure:(void(^_Nullable)(PSAVAssetExportSession *session))prepare success:(void(^_Nullable)(PSAVAssetExportSession *session, NSURL *outputURL))success failure:(void(^_Nullable)(PSAVAssetExportSession *session, NSError *error))failure;
 
 @end
 

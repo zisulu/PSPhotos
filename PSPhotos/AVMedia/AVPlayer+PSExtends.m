@@ -17,22 +17,12 @@
 
 - (BOOL)ps_isPlaying
 {
-    BOOL result = NO;
-    if (@available(iOS 10.0, *)) {
-        result = self.timeControlStatus == AVPlayerTimeControlStatusPlaying;
-    } else {
-        result = self.rate != 0;
-    }
-    return result;
+    return self.timeControlStatus == AVPlayerTimeControlStatusPlaying;
 }
 
 + (BOOL)ps_isPictureInPictureSupported
 {
-    BOOL result = NO;
-    if (@available(iOS 11.0, *)) {
-        result = [AVPictureInPictureController isPictureInPictureSupported];
-    }
-    return result;
+    return [AVPictureInPictureController isPictureInPictureSupported];
 }
 
 @end

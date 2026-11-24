@@ -9,33 +9,41 @@
 #import "PSAVAssetExportSession+PSExtends.h"
 #import "PSDefines.h"
 
+@interface PSAVAssetExportSession (PSExportInternal)
+- (void)ps_startExportWithCompletion:(void (^)(NSURL *outputURL))handler;
+@end
+
 /// Dummy class for category
 @interface PSAVAssetExportSession_PSExtends : NSObject @end
 @implementation PSAVAssetExportSession_PSExtends @end
 
 @implementation PSAVAssetExportSession (PSExtends)
 
-+ (void)ps_exportAsset:(AVAsset *)asset onPrepare:(nonnull void (^)(PSAVAssetExportSession * _Nonnull))prepare onSuccess:(void (^ _Nullable)(PSAVAssetExportSession * _Nonnull, NSURL * _Nonnull))success onFailure:(void (^ _Nullable)(PSAVAssetExportSession * _Nonnull, NSError * _Nonnull))failure
++ (void)ps_exportAsset:(AVAsset *)asset configure:(void (^)(PSAVAssetExportSession *))prepare success:(void (^)(PSAVAssetExportSession *, NSURL *))success failure:(void (^)(PSAVAssetExportSession *, NSError *))failure
+{
+    [self ps_exportAsset:asset configure:prepare success:success failure:failure onFinish:nil];
+}
+
++ (void)ps_exportAsset:(AVAsset *)asset configure:(void (^)(PSAVAssetExportSession *))prepare success:(void (^)(PSAVAssetExportSession *, NSURL *))success failure:(void (^)(PSAVAssetExportSession *, NSError *))failure onFinish:(void (^)(PSAVAssetExportSession *))finish
 {
     PSAVAssetExportSession *exportSession = [PSAVAssetExportSession exportSessionWithAsset:asset];
     if (prepare) {
         prepare(exportSession);
     }
-    [exportSession exportAsynchronouslyWithCompletionHandler:^{
+    [exportSession ps_startExportWithCompletion:^(NSURL *outputURL) {
         AVAssetExportSessionStatus status = exportSession.status;
+        NSError *error = exportSession.error;
+        if (finish) {
+            finish(exportSession);
+        }
         if (status == AVAssetExportSessionStatusCompleted) {
             if (success) {
-                success(exportSession, exportSession.outputURL);
+                success(exportSession, outputURL);
             }
-        } else if (status == AVAssetExportSessionStatusWaiting) {
-            PSLog(@"视频准备导出...");
-        } else if (status == AVAssetExportSessionStatusExporting) {
-            PSLog(@"视频正在导出...");
         } else if (status == AVAssetExportSessionStatusCancelled) {
             PSLog(@"视频导出取消...");
         } else {
             if (failure) {
-                NSError *error = exportSession.error;
                 if (!error) {
                     NSString *errorMessage = @"由于未知原因暂不支持导出该视频";
                     error = [self ps_exportErrorWithMessage:errorMessage errorCode:PSErrorCodeExportFailed];

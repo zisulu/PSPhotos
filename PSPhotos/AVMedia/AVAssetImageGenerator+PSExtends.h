@@ -7,6 +7,7 @@
 //
 
 #import <AVFoundation/AVFoundation.h>
+#import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -15,10 +16,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// 生成指定的一系列时间的截图
 /// @param asset 视频
 /// @param requestedTimes 时间数组
-/// @param prepare 准备
-/// @param success 成功，会多次回调，每次一张图
-/// @param failure 失败
-+ (void)ps_generatorImagesWithAsset:(AVAsset *)asset requestedTimes:(NSArray<NSValue *> *)requestedTimes onPrepare:(void(^)(AVAssetImageGenerator *generator))prepare onSuccess:(void(^_Nullable)(AVAssetImageGenerator *generator, UIImage *resultImage))success onFailure:(void(^_Nullable)(AVAssetImageGenerator *_Nullable generator, NSError *error))failure;
+/// 准备和逐帧结果均异步派发到主队列。在 prepare 内配置生成器，或保留它以取消剩余帧。
+/// 可在 prepare 内取消整个批次；取消的帧不回调，空数组回调一次失败。
++ (void)ps_generateImagesWithAsset:(AVAsset *)asset requestedTimes:(NSArray<NSValue *> *)requestedTimes configure:(void(^_Nullable)(AVAssetImageGenerator *generator))prepare success:(void(^_Nullable)(AVAssetImageGenerator *generator, UIImage *resultImage))success failure:(void(^_Nullable)(AVAssetImageGenerator *_Nullable generator, NSError *error))failure;
 
 @end
 

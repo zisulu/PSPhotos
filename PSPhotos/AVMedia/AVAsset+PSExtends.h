@@ -39,10 +39,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// 视频编码是否是 HEVC 即 h.265
 - (BOOL)ps_isVideoCodecHEVC;
 
-/// 检查资源是否可以播放，这里是个耗时操作，
-/// 会卡主线程，所以做异步处理
-- (void)ps_checkAssetPlayable:(void (^)(BOOL playable))block;
-
 @end
 
 @interface AVURLAsset (PSExtends)

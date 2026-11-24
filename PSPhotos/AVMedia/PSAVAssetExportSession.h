@@ -26,7 +26,7 @@ typedef NS_ENUM(NSUInteger, PSAudioBitRate) {
 
 @class PSAVAssetExportSession;
 
-typedef void(^PSAVExportSessionProcessBlock)(PSAVAssetExportSession *session, float progress);
+typedef void(^PSAVExportSessionProgressHandler)(PSAVAssetExportSession *session, float progress);
 typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAssetExportSession *session, CVPixelBufferRef pixelBuffer, CMTime presentationTime);
 
 @protocol PSAVAssetExportSessionDelegate <NSObject>
@@ -36,9 +36,9 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
 /**
  @abstract 输出视频文件的视频数据，用来做滤镜处理
  @param pixelBuffer 视频帧
- @param presentationTime 视频帧的时间戳
+ @param elapsedTime 视频帧相对于导出时间范围起点的时间
  */
-- (CVPixelBufferRef)exportSession:(PSAVAssetExportSession *)session didOutputPixelBuffer:(CVPixelBufferRef)pixelBuffer presentationTime:(CMTime)presentationTime;
+- (CVPixelBufferRef)exportSession:(PSAVAssetExportSession *)session processPixelBuffer:(CVPixelBufferRef)pixelBuffer elapsedTime:(CMTime)elapsedTime;
 
 @end
 
@@ -49,7 +49,7 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
 
 @property (nullable, nonatomic, weak) id<PSAVAssetExportSessionDelegate> delegate;
 
-@property (nullable, nonatomic, copy) PSAVExportSessionProcessBlock processBlock;
+@property (nullable, nonatomic, copy) PSAVExportSessionProgressHandler progressHandler;
 @property (nullable, nonatomic, copy) PSAVExportSessionPixelBufferHandler pixelBufferHandler;
 
 /**
@@ -144,7 +144,7 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
  *
  * If there is no error to report, the value of this property is nil.
  */
-@property (nonatomic, strong, readonly) NSError *error;
+@property (nullable, atomic, strong, readonly) NSError *error;
 
 /**
  * The progress of the export on a scale from 0 to 1.
@@ -154,16 +154,16 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
  *
  * Unlike Apple provided `AVAssetExportSession`, this property can be observed using key-value observing.
  */
-@property (nonatomic, assign, readonly) float progress;
+@property (atomic, assign, readonly) float progress;
 
 /**
  * The status of the export session.
  *
  * For possible values, see “AVAssetExportSessionStatus.”
  *
- * You can observe this property using key-value observing. (TODO)
+ * You can observe this property using key-value observing.
  */
-@property (nonatomic, assign, readonly) AVAssetExportSessionStatus status;
+@property (atomic, assign, readonly) AVAssetExportSessionStatus status;
 
 /**
  * Returns an asset export session configured with a specified asset.
@@ -187,12 +187,12 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
  * This method starts an asynchronous export operation and returns immediately. status signals the terminal
  * state of the export session, and if a failure occurs, error describes the problem.
  *
- * If internal preparation for export fails, handler is invoked synchronously. The handler may also be called
- * asynchronously, after the method returns, in the following cases:
- *
- * 1. If a failure occurs during the export, including failures of loading, re-encoding, or writing media data to the output.
- * 2. If cancelExport is invoked.
- * 3. After the export session succeeds, having completely written its output to the outputURL.
+ * Configure the session before starting each export. Each invocation snapshots its configuration.
+ * Configuration writes and the start call must be coordinated by the caller.
+ * Starting again cancels any active export before starting the next one. Use an unused output URL.
+ * The completion handler runs once on the session's serial export queue, including for preparation
+ * failures and cancellation. Progress and pixel-buffer callbacks also run on this queue.
+ * The terminal status, error, and progress remain available until the next export starts.
  *
  * @param handler A block that is invoked when writing is complete or in the event of writing failure.
  */
@@ -201,7 +201,8 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
 /**
  * Cancels the execution of an export session.
  *
- * You can invoke this method when the export is running.
+ * Cancellation is queued and applies to the export active when the request is processed.
+ * Calling this method without an active export has no effect.
  */
 - (void)cancelExport;
 

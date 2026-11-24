@@ -126,18 +126,6 @@ static const char PSAVAssetFileBytesKey = '\0';
     return isHEVC;
 }
 
-- (void)ps_checkAssetPlayable:(void (^)(BOOL))block
-{
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        BOOL isPlayable = self.isPlayable;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (block) {
-                block(isPlayable);
-            }
-        });
-    });
-}
-
 @end
 
 @implementation AVURLAsset (PSExtends)
@@ -186,13 +174,8 @@ static const char PSAVAssetFileBytesKey = '\0';
             NSError *readError = nil;
             NSFileHandle *fileHandle = [NSFileHandle fileHandleForReadingFromURL:self error:&readError];
             if (fileHandle) {
-                if (@available(iOS 13.0, *)) {
-                    [fileHandle seekToOffset:0 error:&error];
-                    binaryData = [fileHandle readDataUpToLength:fileSize error:&error];
-                } else {
-                    [fileHandle seekToFileOffset:0];
-                    binaryData = [fileHandle readDataOfLength:fileSize];
-                }
+                binaryData = [fileHandle readDataUpToLength:fileSize error:&error];
+                [fileHandle closeAndReturnError:nil];
             } else {
                 PSLog(@"%@", readError);
                 binaryData = [NSData dataWithContentsOfURL:self options:NSDataReadingMappedAlways error:&error];
