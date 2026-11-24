@@ -1,6 +1,6 @@
 {
   "name": "PSPhotos",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "summary": "PSPhotos makes it easier to use Photos.framework to read and store images or videos.",
   "homepage": "https://github.com/zisulu/PSPhotos",
   "license": {
@@ -12,10 +12,10 @@
   },
   "source": {
     "git": "https://github.com/zisulu/PSPhotos.git",
-    "tag": "0.3.0"
+    "tag": "0.4.0"
   },
   "platforms": {
-    "ios": "9.0"
+    "ios": "15.0"
   },
   "requires_arc": true,
   "frameworks": [
@@ -31,14 +31,11 @@
         "PSPhotos/PSDefines.h"
       ],
       "dependencies": {
-        "PSPhotos/AVMedia": [
-
-        ]
+        "PSPhotos/AVMedia": []
       },
       "frameworks": [
         "Photos",
-        "CoreServices",
-        "PhotosUI"
+        "UniformTypeIdentifiers"
       ]
     },
     {

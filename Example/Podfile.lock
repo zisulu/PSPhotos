@@ -1,6 +1,6 @@
 PODS:
-  - PSPhotos/AVMedia (0.3.0)
-  - PSPhotos/Photos (0.3.0):
+  - PSPhotos/AVMedia (0.4.0)
+  - PSPhotos/Photos (0.4.0):
     - PSPhotos/AVMedia
 
 DEPENDENCIES:
@@ -12,8 +12,8 @@ EXTERNAL SOURCES:
     :path: "../"
 
 SPEC CHECKSUMS:
-  PSPhotos: fc31f489f6a637ee1d0905fac216afb7ba6b7e92
+  PSPhotos: 59eed10d39e443c4fdb3a51b9280e47ce0dd3efd
 
-PODFILE CHECKSUM: 78ef1891d7a34ab62bed7a20afab3a6dc4312079
+PODFILE CHECKSUM: f86f4844324984153981882f303ef3b98c116120
 
-COCOAPODS: 1.9.1
+COCOAPODS: 1.16.2

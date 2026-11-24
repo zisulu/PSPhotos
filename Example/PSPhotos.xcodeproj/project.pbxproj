@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A10000000000000000000005 /* PSAlbumDemo.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* PSAlbumDemo.m */; };
+		A10000000000000000000006 /* PSMediaDemo.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* PSMediaDemo.m */; };
 		4B37E6EAB874314B586A5029 /* libPods-PSPhotos_Tests.a in Frameworks */ = {isa = PBXBuildFile; fileRef = C3EE8202DAE600E5CB2A1E44 /* libPods-PSPhotos_Tests.a */; };
 		6003F58E195388D20070C39A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6003F58D195388D20070C39A /* Foundation.framework */; };
 		6003F590195388D20070C39A /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6003F58F195388D20070C39A /* CoreGraphics.framework */; };
@@ -37,6 +39,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A10000000000000000000001 /* PSAlbumDemo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PSAlbumDemo.h; sourceTree = "<group>"; };
+		A10000000000000000000002 /* PSAlbumDemo.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PSAlbumDemo.m; sourceTree = "<group>"; };
+		A10000000000000000000003 /* PSMediaDemo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PSMediaDemo.h; sourceTree = "<group>"; };
+		A10000000000000000000004 /* PSMediaDemo.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PSMediaDemo.m; sourceTree = "<group>"; };
 		0E135173B73F84568CB7C7C1 /* README.md */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = net.daringfireball.markdown; name = README.md; path = ../README.md; sourceTree = "<group>"; };
 		320E38DA966C6FA19A73A631 /* libPods-PSPhotos_Example.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-PSPhotos_Example.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		4660AA63292D90C96AFB8B4E /* Pods-PSPhotos_Tests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PSPhotos_Tests.release.xcconfig"; path = "Target Support Files/Pods-PSPhotos_Tests/Pods-PSPhotos_Tests.release.xcconfig"; sourceTree = "<group>"; };
@@ -137,6 +143,10 @@
 				873B8AEA1B1F5CCA007FD442 /* Main.storyboard */,
 				6003F5A5195388D20070C39A /* PSViewController.h */,
 				6003F5A6195388D20070C39A /* PSViewController.m */,
+				A10000000000000000000001 /* PSAlbumDemo.h */,
+				A10000000000000000000002 /* PSAlbumDemo.m */,
+				A10000000000000000000003 /* PSMediaDemo.h */,
+				A10000000000000000000004 /* PSMediaDemo.m */,
 				71719F9D1E33DC2100824A3D /* LaunchScreen.storyboard */,
 				6003F5A8195388D20070C39A /* Images.xcassets */,
 				6003F594195388D20070C39A /* Supporting Files */,
@@ -350,6 +360,8 @@
 			files = (
 				6003F59E195388D20070C39A /* PSAppDelegate.m in Sources */,
 				6003F5A7195388D20070C39A /* PSViewController.m in Sources */,
+				A10000000000000000000005 /* PSAlbumDemo.m in Sources */,
+				A10000000000000000000006 /* PSMediaDemo.m in Sources */,
 				6003F59A195388D20070C39A /* main.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -448,7 +460,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -496,7 +508,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
@@ -512,7 +524,7 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "PSPhotos/PSPhotos-Prefix.pch";
 				INFOPLIST_FILE = "PSPhotos/PSPhotos-Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MODULE_NAME = ExampleApp;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.cocoapods.demo.${PRODUCT_NAME:rfc1034identifier}";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -530,7 +542,7 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "PSPhotos/PSPhotos-Prefix.pch";
 				INFOPLIST_FILE = "PSPhotos/PSPhotos-Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MODULE_NAME = ExampleApp;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.cocoapods.demo.${PRODUCT_NAME:rfc1034identifier}";
 				PRODUCT_NAME = "$(TARGET_NAME)";

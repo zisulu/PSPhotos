@@ -1,0 +1,1 @@
+../../../../../PSPhotos/Photos/PSAssetResourceExportTask.h

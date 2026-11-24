@@ -1,2 +1,4 @@
 /* Localized versions of Info.plist keys */
-
+"NSPhotoLibraryUsageDescription" = "Browse and select photos and videos from your library.";
+"NSPhotoLibraryAddUsageDescription" = "Save photos and videos to your library.";
+"NSMicrophoneUsageDescription" = "Demonstrate requesting microphone access.";
