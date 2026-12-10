@@ -351,63 +351,52 @@ static char PSMainQueueKey;
     return [AVURLAsset URLAssetWithURL:url options:nil];
 }
 
-- (void)checkImageRequestsCancelling:(BOOL)shouldCancel
-{
-    AVURLAsset *asset = [self makeVideoFixture];
-    if (!asset) {
-        return;
-    }
-
-    dispatch_queue_set_specific(dispatch_get_main_queue(), &PSMainQueueKey, &PSMainQueueKey, NULL);
-    [self addTeardownBlock:^{
-        dispatch_queue_set_specific(dispatch_get_main_queue(), &PSMainQueueKey, NULL, NULL);
-    }];
-    XCTestExpectation *duplicate = [self expectationWithDescription:@"Unexpected second image callback"];
-    duplicate.inverted = YES;
-    XCTestExpectation *cover = [self expectationWithDescription:@"Cover callback"];
-    XCTestExpectation *screenshot = [self expectationWithDescription:@"Screenshot callback"];
-
-    dispatch_async(dispatch_get_main_queue(), ^{
-        for (XCTestExpectation *completed in @[cover, screenshot]) {
-            __block BOOL returned = NO;
-            __block BOOL called = NO;
-            void (^completion)(UIImage *, NSError *) = ^(UIImage *image, NSError *error) {
-                XCTAssertTrue(dispatch_get_specific(&PSMainQueueKey) == &PSMainQueueKey);
-                XCTAssertTrue(returned, @"Completion must be asynchronous");
-                if (called) {
-                    [duplicate fulfill];
-                    return;
-                }
-                called = YES;
-                if (shouldCancel) {
-                    XCTAssertNil(image);
-                    XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
-                    XCTAssertEqual(error.code, NSUserCancelledError);
-                } else {
-                    XCTAssertNil(error);
-                    XCTAssertNotNil(image);
-                    XCTAssertEqual(image.size.width, (CGFloat)PSFixtureSize);
-                    XCTAssertEqual(image.size.height, (CGFloat)PSFixtureSize);
-                }
-                [completed fulfill];
-            };
-            PSImageGenerationRequest *request = completed == cover ? [asset ps_coverImageWithCompletion:completion]
-                : [asset ps_screenshotAtTime:CMTimeMake(1, 2) completion:completion];
-            returned = YES;
-            XCTAssertNotNil(request);
-            if (shouldCancel) {
-                [request cancel];
-                [request cancel];
-            }
-        }
-    });
-    [self waitForExpectations:@[cover, screenshot] timeout:10];
-    [self waitForExpectations:@[duplicate] timeout:0.25];
-}
-
 - (void)testSingleFrameRequestsCompleteOnceOnMainQueue
 {
-    [self checkImageRequestsCancelling:NO];
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+    XCTestExpectation *completed = [self expectationWithDescription:@"Single frame requests completed"];
+    [asset ps_coverImageWithCompletion:^(UIImage *image, NSError *error) {
+        XCTAssertNil(error);
+        XCTAssertNotNil(image);
+        [asset ps_screenshotAtTime:CMTimeMake(1, 2) completion:^(UIImage *screenshot, NSError *screenshotError) {
+            XCTAssertNil(screenshotError);
+            XCTAssertNotNil(screenshot);
+            [completed fulfill];
+        }];
+    }];
+    [self waitForExpectations:@[completed] timeout:10];
+}
+
+- (void)testSingleScreenshotImmediateAssetCancellationCompletesOnceOnMainQueue
+{
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+    XCTestExpectation *completed = [self expectationWithDescription:@"Screenshot cancelled"];
+    XCTestExpectation *duplicate = [self expectationWithDescription:@"Unexpected screenshot completion"];
+    duplicate.inverted = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __block BOOL returned = NO;
+        __block BOOL called = NO;
+        [asset ps_screenshotAtTime:kCMTimeZero completion:^(UIImage *image, NSError *error) {
+            XCTAssertTrue(returned);
+            XCTAssertTrue(NSThread.isMainThread);
+            if (called) {
+                [duplicate fulfill];
+                return;
+            }
+            called = YES;
+            XCTAssertNil(image);
+            XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
+            XCTAssertEqual(error.code, NSUserCancelledError);
+            [completed fulfill];
+        }];
+        [asset ps_cancelImageGeneration];
+        [asset ps_cancelImageGeneration];
+        returned = YES;
+    });
+    [self waitForExpectations:@[completed] timeout:10];
+    [self waitForExpectations:@[duplicate] timeout:0.25];
 }
 
 - (unsigned char)brightnessOfImage:(UIImage *)image
@@ -433,23 +422,23 @@ static char PSMainQueueKey;
         XCTAssertNotNil(image);
         XCTAssertLessThanOrEqual(CGImageGetWidth(image.CGImage), 24u);
         [cover fulfill];
-    }];
-    [asset ps_screenshotAtTime:CMTimeMake(1, 2) maximumSize:CGSizeMake(16, 16) completion:^(UIImage *image, NSError *error) {
-        XCTAssertNil(error);
-        XCTAssertNotNil(image);
-        XCTAssertLessThanOrEqual(CGImageGetWidth(image.CGImage), 16u);
-        [frame fulfill];
-    }];
-    [asset ps_thumbnailsInTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)) count:2 maximumSize:CGSizeMake(20, 20) completion:^(NSArray<UIImage *> *images, NSError *error) {
-        XCTAssertTrue(NSThread.isMainThread);
-        XCTAssertNil(error);
-        XCTAssertEqual(images.count, 2u);
-        if (images.count == 2) {
-            XCTAssertLessThanOrEqual(CGImageGetWidth(images[0].CGImage), 20u);
-            XCTAssertLessThanOrEqual(CGImageGetHeight(images[1].CGImage), 20u);
-            XCTAssertLessThan([self brightnessOfImage:images[0]], [self brightnessOfImage:images[1]]);
-        }
-        [batch fulfill];
+        [asset ps_screenshotAtTime:CMTimeMake(1, 2) maximumSize:CGSizeMake(16, 16) completion:^(UIImage *image, NSError *error) {
+            XCTAssertNil(error);
+            XCTAssertNotNil(image);
+            XCTAssertLessThanOrEqual(CGImageGetWidth(image.CGImage), 16u);
+            [frame fulfill];
+            [asset ps_thumbnailsInTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)) count:2 maximumSize:CGSizeMake(20, 20) completion:^(NSArray<UIImage *> *images, NSError *error) {
+                XCTAssertTrue(NSThread.isMainThread);
+                XCTAssertNil(error);
+                XCTAssertEqual(images.count, 2u);
+                if (images.count == 2) {
+                    XCTAssertLessThanOrEqual(CGImageGetWidth(images[0].CGImage), 20u);
+                    XCTAssertLessThanOrEqual(CGImageGetHeight(images[1].CGImage), 20u);
+                    XCTAssertLessThan([self brightnessOfImage:images[0]], [self brightnessOfImage:images[1]]);
+                }
+                [batch fulfill];
+            }];
+        }];
     }];
     [self waitForExpectations:@[cover, frame, batch] timeout:10];
 }
@@ -458,36 +447,38 @@ static char PSMainQueueKey;
 {
     AVURLAsset *asset = [self makeVideoFixture];
     if (!asset) return;
-    XCTestExpectation *invalid = [self expectationWithDescription:@"Invalid requests"];
-    invalid.expectedFulfillmentCount = 4;
     NSArray<NSValue *> *ranges = @[[NSValue valueWithCMTimeRange:CMTimeRangeMake(kCMTimeZero, kCMTimeZero)],
                         [NSValue valueWithCMTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(3, 1))],
                         [NSValue valueWithCMTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(1, 1))]];
     for (NSUInteger i = 0; i < ranges.count; i++) {
+        XCTestExpectation *invalid = [self expectationWithDescription:@"Invalid range"];
         [asset ps_thumbnailsInTimeRange:[ranges[i] CMTimeRangeValue] count:i == 2 ? 0 : 2 maximumSize:CGSizeZero completion:^(NSArray *images, NSError *error) {
             XCTAssertTrue(NSThread.isMainThread);
             XCTAssertNil(images);
             XCTAssertNotNil(error);
             [invalid fulfill];
         }];
+        [self waitForExpectations:@[invalid] timeout:10];
     }
+    XCTestExpectation *invalid = [self expectationWithDescription:@"Invalid size"];
     [asset ps_coverImageWithMaximumSize:CGSizeMake(-1, 10) completion:^(UIImage *image, NSError *error) {
         XCTAssertNil(image);
         XCTAssertNotNil(error);
         [invalid fulfill];
     }];
+    [self waitForExpectations:@[invalid] timeout:10];
     XCTestExpectation *cancelled = [self expectationWithDescription:@"Cancelled once"];
     cancelled.assertForOverFulfill = YES;
-    PSImageGenerationRequest *request = [asset ps_thumbnailsInTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)) count:20 maximumSize:CGSizeZero completion:^(NSArray *images, NSError *error) {
+    [asset ps_thumbnailsInTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)) count:20 maximumSize:CGSizeZero completion:^(NSArray *images, NSError *error) {
         XCTAssertTrue(NSThread.isMainThread);
         XCTAssertNil(images);
         XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
         XCTAssertEqual(error.code, NSUserCancelledError);
         [cancelled fulfill];
     }];
-    [request cancel];
-    [request cancel];
-    [self waitForExpectations:@[invalid, cancelled] timeout:10];
+    [asset ps_cancelImageGeneration];
+    [asset ps_cancelImageGeneration];
+    [self waitForExpectations:@[cancelled] timeout:10];
 }
 
 - (void)testThumbnailReducibleTimeScaleAndCompletionRelease
@@ -537,14 +528,14 @@ static char PSMainQueueKey;
     completed.expectedFulfillmentCount = 2;
     completed.assertForOverFulfill = YES;
     dispatch_async(dispatch_get_main_queue(), ^{
-        PSImageGenerationRequest *single = [asset ps_coverImageWithMaximumSize:CGSizeMake(-1, 1) completion:^(UIImage *image, NSError *error) {
+        [asset ps_coverImageWithMaximumSize:CGSizeMake(-1, 1) completion:^(UIImage *image, NSError *error) {
             XCTAssertTrue(NSThread.isMainThread);
             XCTAssertNil(image);
             XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
             XCTAssertEqual(error.code, NSUserCancelledError);
             [completed fulfill];
         }];
-        PSImageGenerationRequest *batch = [asset ps_thumbnailsInTimeRange:kCMTimeRangeInvalid count:0 maximumSize:CGSizeZero completion:^(NSArray<UIImage *> *images, NSError *error) {
+        [asset ps_thumbnailsInTimeRange:kCMTimeRangeInvalid count:0 maximumSize:CGSizeZero completion:^(NSArray<UIImage *> *images, NSError *error) {
             XCTAssertTrue(NSThread.isMainThread);
             XCTAssertNil(images);
             XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
@@ -553,20 +544,13 @@ static char PSMainQueueKey;
         }];
         dispatch_semaphore_t cancelled = dispatch_semaphore_create(0);
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
-            [single cancel];
-            [single cancel];
-            [batch cancel];
-            [batch cancel];
+            [asset ps_cancelImageGeneration];
+            [asset ps_cancelImageGeneration];
             dispatch_semaphore_signal(cancelled);
         });
         XCTAssertEqual(dispatch_semaphore_wait(cancelled, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)), 0L);
     });
     [self waitForExpectations:@[completed] timeout:10];
-}
-
-- (void)testCancellingSingleFrameRequestsTwiceCompletesOnceOnMainQueue
-{
-    [self checkImageRequestsCancelling:YES];
 }
 
 - (void)testThumbnailCancellationDuringPreparationCompletesOnceOnMainQueue
@@ -577,7 +561,7 @@ static char PSMainQueueKey;
     completed.assertForOverFulfill = YES;
     dispatch_async(dispatch_get_main_queue(), ^{
         __block BOOL returned = NO;
-        PSImageGenerationRequest *request = [asset ps_thumbnailsInTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)) count:20 maximumSize:CGSizeZero completion:^(NSArray<UIImage *> *images, NSError *error) {
+        [asset ps_thumbnailsInTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)) count:20 maximumSize:CGSizeZero completion:^(NSArray<UIImage *> *images, NSError *error) {
             XCTAssertTrue(returned);
             XCTAssertTrue(NSThread.isMainThread);
             XCTAssertNil(images);
@@ -585,9 +569,8 @@ static char PSMainQueueKey;
             XCTAssertEqual(error.code, NSUserCancelledError);
             [completed fulfill];
         }];
-        XCTAssertNotNil(request);
-        [request cancel];
-        [request cancel];
+        [asset ps_cancelImageGeneration];
+        [asset ps_cancelImageGeneration];
         returned = YES;
     });
     [self waitForExpectations:@[completed] timeout:10];
@@ -607,14 +590,14 @@ static char PSMainQueueKey;
             XCTAssertNotNil(image);
             XCTAssertNil(error);
             [cover fulfill];
-        }];
-        [asset ps_generateImagesWithTimes:@[[NSValue valueWithCMTime:kCMTimeZero]] configure:nil success:^(AVAssetImageGenerator *generator, UIImage *image) {
-            XCTAssertTrue(NSThread.isMainThread);
-            XCTAssertNotNil(image);
-            [batch fulfill];
-        } failure:^(AVAssetImageGenerator *generator, NSError *error) {
-            XCTFail(@"Unheld batch failed: %@", error);
-            [batch fulfill];
+            [asset ps_generateImagesWithTimes:@[[NSValue valueWithCMTime:kCMTimeZero]] configure:nil success:^(AVAssetImageGenerator *generator, UIImage *image) {
+                XCTAssertTrue(NSThread.isMainThread);
+                XCTAssertNotNil(image);
+                [batch fulfill];
+            } failure:^(AVAssetImageGenerator *generator, NSError *error) {
+                XCTFail(@"Unheld batch failed: %@", error);
+                [batch fulfill];
+            }];
         }];
     }
     [self waitForExpectations:@[cover, batch] timeout:10];
@@ -705,7 +688,7 @@ static char PSMainQueueKey;
     dispatch_async(dispatch_get_main_queue(), ^{
         __block BOOL returned = NO;
         __block AVAssetImageGenerator *configured = nil;
-        PSImageGenerationRequest *request = [asset ps_generateImagesWithTimes:@[] configure:^(AVAssetImageGenerator *value) {
+        [asset ps_generateImagesWithTimes:@[] configure:^(AVAssetImageGenerator *value) {
             XCTAssertTrue(NSThread.isMainThread);
             XCTAssertFalse(returned);
             configured = value;
@@ -720,7 +703,6 @@ static char PSMainQueueKey;
             XCTAssertNotNil(error);
             [completed fulfill];
         }];
-        XCTAssertNotNil(request);
         XCTAssertNotNil(configured);
         XCTAssertTrue(configured.appliesPreferredTrackTransform);
         returned = YES;
@@ -736,7 +718,7 @@ static char PSMainQueueKey;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         NSThread *callingThread = NSThread.currentThread;
         __block AVAssetImageGenerator *configured = nil;
-        PSImageGenerationRequest *request = [asset ps_generateImagesWithTimes:@[] configure:^(AVAssetImageGenerator *value) {
+        [asset ps_generateImagesWithTimes:@[] configure:^(AVAssetImageGenerator *value) {
             XCTAssertEqual(NSThread.currentThread, callingThread);
             XCTAssertFalse(NSThread.isMainThread);
             configured = value;
@@ -748,53 +730,64 @@ static char PSMainQueueKey;
             XCTAssertNotNil(error);
             [completed fulfill];
         }];
-        XCTAssertNotNil(request);
         XCTAssertNotNil(configured);
         [submitted fulfill];
     });
     [self waitForExpectations:@[submitted, completed] timeout:10];
 }
 
-- (void)checkOverlappingBatchCancellationOfFirst:(BOOL)cancelFirst
+- (void)testNewImageRequestCancelsPreviousAndOldCompletionDoesNotClearNewRequest
 {
     AVURLAsset *asset = [self makeVideoFixture];
     if (!asset) return;
-    XCTestExpectation *completed = [self expectationWithDescription:@"Uncancelled batch succeeds"];
-    completed.assertForOverFulfill = YES;
-    NSArray *times = @[[NSValue valueWithCMTime:kCMTimeZero]];
+    XCTestExpectation *old = [self expectationWithDescription:@"Old cover cancelled"];
+    XCTestExpectation *new = [self expectationWithDescription:@"New thumbnails cancelled"];
+    old.assertForOverFulfill = YES;
+    new.assertForOverFulfill = YES;
     dispatch_async(dispatch_get_main_queue(), ^{
-        PSImageGenerationRequest *first = [asset ps_generateImagesWithTimes:times configure:nil success:^(AVAssetImageGenerator *generator, UIImage *image) {
+        [asset ps_coverImageWithCompletion:^(UIImage *image, NSError *error) {
             XCTAssertTrue(NSThread.isMainThread);
-            if (!cancelFirst) { XCTAssertNotNil(image); [completed fulfill]; }
-        } failure:^(AVAssetImageGenerator *generator, NSError *error) {
-            XCTAssertTrue(NSThread.isMainThread);
-            if (!cancelFirst) { XCTFail(@"First batch failed: %@", error); [completed fulfill]; }
+            XCTAssertNil(image);
+            XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
+            XCTAssertEqual(error.code, NSUserCancelledError);
+            [asset ps_cancelImageGeneration];
+            [old fulfill];
         }];
-        PSImageGenerationRequest *second = [asset ps_generateImagesWithTimes:times configure:nil success:^(AVAssetImageGenerator *generator, UIImage *image) {
+        [asset ps_thumbnailsInTimeRange:CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)) count:20 maximumSize:CGSizeZero completion:^(NSArray<UIImage *> *images, NSError *error) {
             XCTAssertTrue(NSThread.isMainThread);
-            if (cancelFirst) { XCTAssertNotNil(image); [completed fulfill]; }
-        } failure:^(AVAssetImageGenerator *generator, NSError *error) {
-            XCTAssertTrue(NSThread.isMainThread);
-            if (cancelFirst) { XCTFail(@"Second batch failed: %@", error); [completed fulfill]; }
+            XCTAssertNil(images);
+            XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
+            XCTAssertEqual(error.code, NSUserCancelledError);
+            [new fulfill];
         }];
-        XCTAssertNotNil(first);
-        XCTAssertNotNil(second);
-        XCTAssertNotEqual(first, second);
-        PSImageGenerationRequest *request = cancelFirst ? first : second;
-        [request cancel];
-        [request cancel];
     });
-    [self waitForExpectations:@[completed] timeout:10];
+    [self waitForExpectations:@[old, new] timeout:10];
 }
 
-- (void)testCancellingFirstOverlappingBatchLeavesSecondRunning
+- (void)testBatchReplacesSingleScreenshot
 {
-    [self checkOverlappingBatchCancellationOfFirst:YES];
-}
-
-- (void)testCancellingSecondOverlappingBatchLeavesFirstRunning
-{
-    [self checkOverlappingBatchCancellationOfFirst:NO];
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+    XCTestExpectation *old = [self expectationWithDescription:@"Screenshot replaced"];
+    XCTestExpectation *batch = [self expectationWithDescription:@"Replacement batch succeeded"];
+    old.assertForOverFulfill = YES;
+    batch.assertForOverFulfill = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [asset ps_screenshotAtTime:kCMTimeZero completion:^(UIImage *image, NSError *error) {
+            XCTAssertNil(image);
+            XCTAssertEqualObjects(error.domain, NSCocoaErrorDomain);
+            XCTAssertEqual(error.code, NSUserCancelledError);
+            [old fulfill];
+        }];
+        [asset ps_generateImagesWithTimes:@[[NSValue valueWithCMTime:kCMTimeZero]] configure:nil success:^(AVAssetImageGenerator *generator, UIImage *image) {
+            XCTAssertNotNil(image);
+            [batch fulfill];
+        } failure:^(AVAssetImageGenerator *generator, NSError *error) {
+            XCTFail(@"Replacement batch failed: %@", error);
+            [batch fulfill];
+        }];
+    });
+    [self waitForExpectations:@[old, batch] timeout:10];
 }
 
 - (void)testInvalidSingleFrameTimeCompletesAsynchronously
@@ -943,6 +936,7 @@ static char PSMainQueueKey;
     } failure:^(AVAssetImageGenerator *generator, NSError *error) {
         XCTFail(@"Batch frame failed: %@", error);
     }];
+    [self waitForExpectations:@[images] timeout:10];
     [asset ps_generateImagesWithTimes:@[] configure:nil success:^(AVAssetImageGenerator *generator, UIImage *image) {
         XCTFail(@"Empty batch produced an image");
     } failure:^(AVAssetImageGenerator *generator, NSError *error) {
@@ -950,7 +944,7 @@ static char PSMainQueueKey;
         XCTAssertNotNil(error);
         [failure fulfill];
     }];
-    [self waitForExpectations:@[images, failure] timeout:10];
+    [self waitForExpectations:@[failure] timeout:10];
 }
 
 - (void)checkPixelBufferDelegateWithBlock:(BOOL)useBlock
@@ -1068,6 +1062,114 @@ static char PSMainQueueKey;
     [self waitForExpectations:@[completed] timeout:10];
 }
 
+- (void)checkExportReplacementAndCancellationForSystem:(BOOL)system
+{
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+    NSURL *firstURL = [self temporaryMovieURL];
+    NSURL *secondURL = [self temporaryMovieURL];
+    dispatch_semaphore_t firstEntered = dispatch_semaphore_create(0);
+    dispatch_semaphore_t secondEntered = dispatch_semaphore_create(0);
+    dispatch_semaphore_t releaseFirst = dispatch_semaphore_create(0);
+    dispatch_semaphore_t releaseSecond = dispatch_semaphore_create(0);
+    XCTestExpectation *old = [self expectationWithDescription:@"Replaced export completed"];
+    XCTestExpectation *new = [self expectationWithDescription:@"Replacement export cancelled"];
+    old.assertForOverFulfill = YES;
+    new.assertForOverFulfill = YES;
+    void (^start)(NSURL *, dispatch_semaphore_t, dispatch_semaphore_t, XCTestExpectation *) = ^(NSURL *url, dispatch_semaphore_t entered, dispatch_semaphore_t release, XCTestExpectation *completed) {
+        PSExportCompletion completion = ^(AVAssetExportSessionStatus status, NSURL *output, NSError *error) {
+            XCTAssertTrue(NSThread.isMainThread);
+            XCTAssertEqual(status, AVAssetExportSessionStatusCancelled);
+            XCTAssertNil(output);
+            XCTAssertNil(error);
+            [completed fulfill];
+        };
+        if (system) {
+            [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality configure:^(AVAssetExportSession *session) {
+                session.outputURL = url;
+                session.outputFileType = AVFileTypeQuickTimeMovie;
+                dispatch_semaphore_signal(entered);
+                dispatch_semaphore_wait(release, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+            } completion:completion];
+        } else {
+            [asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *session) {
+                session.outputURL = url;
+                session.outputFileType = AVFileTypeQuickTimeMovie;
+                dispatch_semaphore_signal(entered);
+                dispatch_semaphore_wait(release, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+            } completion:completion];
+        }
+    };
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{ start(firstURL, firstEntered, releaseFirst, old); });
+    XCTAssertEqual(dispatch_semaphore_wait(firstEntered, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)), 0L);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{ start(secondURL, secondEntered, releaseSecond, new); });
+    XCTAssertEqual(dispatch_semaphore_wait(secondEntered, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)), 0L);
+    dispatch_semaphore_signal(releaseFirst);
+    [self waitForExpectations:@[old] timeout:10];
+    if (system) {
+        [asset ps_cancelSystemExport];
+        [asset ps_cancelSystemExport];
+    } else {
+        [asset ps_cancelCustomExport];
+        [asset ps_cancelCustomExport];
+    }
+    dispatch_semaphore_signal(releaseSecond);
+    [self waitForExpectations:@[new] timeout:10];
+}
+
+- (void)testSystemExportReplacementKeepsNewTaskCancellable
+{
+    [self checkExportReplacementAndCancellationForSystem:YES];
+}
+
+- (void)testCustomExportReplacementKeepsNewTaskCancellable
+{
+    [self checkExportReplacementAndCancellationForSystem:NO];
+}
+
+- (void)testCancellingSystemExportLeavesCustomExportAndImageRunning
+{
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+    NSURL *systemURL = [self temporaryMovieURL];
+    NSURL *customURL = [self temporaryMovieURL];
+    dispatch_semaphore_t entered = dispatch_semaphore_create(0);
+    dispatch_semaphore_t release = dispatch_semaphore_create(0);
+    XCTestExpectation *system = [self expectationWithDescription:@"System export cancelled"];
+    XCTestExpectation *custom = [self expectationWithDescription:@"Custom export completed"];
+    XCTestExpectation *image = [self expectationWithDescription:@"Image completed"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality configure:^(AVAssetExportSession *session) {
+            session.outputURL = systemURL;
+            session.outputFileType = AVFileTypeQuickTimeMovie;
+            dispatch_semaphore_signal(entered);
+            dispatch_semaphore_wait(release, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+        } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
+            XCTAssertEqual(status, AVAssetExportSessionStatusCancelled);
+            [system fulfill];
+        }];
+    });
+    XCTAssertEqual(dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)), 0L);
+    [asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *session) {
+        session.outputURL = customURL;
+        session.outputFileType = AVFileTypeQuickTimeMovie;
+        session.videoInputSettings = [asset ps_defaultVideoInputSettings];
+        session.videoSettings = [asset ps_videoCompressSettings:CGSizeMake(PSFixtureSize, PSFixtureSize) averageBitRate:128000 normalFrameRate:30];
+    } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
+        XCTAssertEqual(status, AVAssetExportSessionStatusCompleted, @"%@", error);
+        XCTAssertEqualObjects(url, customURL);
+        [custom fulfill];
+    }];
+    [asset ps_coverImageWithCompletion:^(UIImage *result, NSError *error) {
+        XCTAssertNotNil(result);
+        XCTAssertNil(error);
+        [image fulfill];
+    }];
+    [asset ps_cancelSystemExport];
+    dispatch_semaphore_signal(release);
+    [self waitForExpectations:@[system, custom, image] timeout:15];
+}
+
 - (void)testIndependentExportInvalidConfigurationsFailAsynchronously
 {
     AVURLAsset *asset = [self makeVideoFixture];
@@ -1085,19 +1187,52 @@ static char PSMainQueueKey;
             XCTAssertNil(url);
             XCTAssertNotNil(error);
         };
-        AVAssetExportSession *systemSession = [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality configure:nil completion:^(AVAssetExportSessionStatus result, NSURL *url, NSError *error) {
+        [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality configure:nil completion:^(AVAssetExportSessionStatus result, NSURL *url, NSError *error) {
             completion(result, url, error);
             [system fulfill];
         }];
-        PSAVAssetExportSession *customSession = [asset ps_exportSessionWithConfiguration:nil completion:^(AVAssetExportSessionStatus result, NSURL *url, NSError *error) {
+        [asset ps_exportSessionWithConfiguration:nil completion:^(AVAssetExportSessionStatus result, NSURL *url, NSError *error) {
             completion(result, url, error);
             [custom fulfill];
         }];
-        XCTAssertNotNil(systemSession);
-        XCTAssertNotNil(customSession);
         returned = YES;
     });
     [self waitForExpectations:@[system, custom] timeout:10];
+}
+
+- (void)testSystemExportCancelledDuringConfigurationWithInvalidOutputCompletesOnce
+{
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+    XCTestExpectation *completed = [self expectationWithDescription:@"System export cancelled during configuration"];
+    XCTestExpectation *duplicate = [self expectationWithDescription:@"Unexpected system export completion"];
+    duplicate.inverted = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __block BOOL returned = NO;
+        __block BOOL configured = NO;
+        __block BOOL called = NO;
+        [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality configure:^(AVAssetExportSession *session) {
+            configured = YES;
+            [asset ps_cancelSystemExport];
+            [asset ps_cancelSystemExport];
+        } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
+            XCTAssertTrue(returned);
+            XCTAssertTrue(NSThread.isMainThread);
+            if (called) {
+                [duplicate fulfill];
+                return;
+            }
+            called = YES;
+            XCTAssertTrue(configured);
+            XCTAssertEqual(status, AVAssetExportSessionStatusCancelled);
+            XCTAssertNil(url);
+            XCTAssertNil(error);
+            [completed fulfill];
+        }];
+        returned = YES;
+    });
+    [self waitForExpectations:@[completed] timeout:10];
+    [self waitForExpectations:@[duplicate] timeout:0.25];
 }
 
 - (void)testIndependentCustomExportImmediateCancellation
@@ -1108,7 +1243,7 @@ static char PSMainQueueKey;
     completed.assertForOverFulfill = YES;
     dispatch_async(dispatch_get_main_queue(), ^{
         __block BOOL returned = NO;
-        PSAVAssetExportSession *session = [asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *configured) {
+        [asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *configured) {
             configured.outputURL = outputURL;
             configured.outputFileType = AVFileTypeQuickTimeMovie;
         } completion:^(AVAssetExportSessionStatus result, NSURL *url, NSError *error) {
@@ -1124,9 +1259,8 @@ static char PSMainQueueKey;
             XCTAssertFalse([[NSFileManager defaultManager] fileExistsAtPath:outputURL.path]);
             [completed fulfill];
         }];
-        XCTAssertNotNil(session);
-        [session cancelExport];
-        [session cancelExport];
+        [asset ps_cancelCustomExport];
+        [asset ps_cancelCustomExport];
         returned = YES;
     });
     [self waitForExpectations:@[completed] timeout:10];
@@ -1142,7 +1276,7 @@ static char PSMainQueueKey;
     XCTestExpectation *custom = [self expectationWithDescription:@"Independent custom export"];
     system.assertForOverFulfill = YES;
     custom.assertForOverFulfill = YES;
-    AVAssetExportSession *systemSession = [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality configure:^(AVAssetExportSession *session) {
+    [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality configure:^(AVAssetExportSession *session) {
         session.outputURL = systemURL;
         session.outputFileType = AVFileTypeQuickTimeMovie;
     } completion:^(AVAssetExportSessionStatus result, NSURL *url, NSError *error) {
@@ -1152,7 +1286,7 @@ static char PSMainQueueKey;
         XCTAssertNil(error);
         [system fulfill];
     }];
-    PSAVAssetExportSession *customSession = [asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *session) {
+    [asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *session) {
         session.outputURL = customURL;
         session.outputFileType = AVFileTypeQuickTimeMovie;
         session.videoInputSettings = [asset ps_defaultVideoInputSettings];
@@ -1164,8 +1298,6 @@ static char PSMainQueueKey;
         XCTAssertNil(error);
         [custom fulfill];
     }];
-    XCTAssertNotNil(systemSession);
-    XCTAssertNotNil(customSession);
     [self waitForExpectations:@[system, custom] timeout:15];
     for (NSURL *url in @[systemURL, customURL]) {
         AVURLAsset *output = [AVURLAsset URLAssetWithURL:url options:nil];

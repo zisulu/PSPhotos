@@ -52,16 +52,16 @@ The pair is committed only after both resources have been read successfully; fai
 
 For thumbnails, the sampling range is `[start, start + duration)`: sample `i` is at `start + i * duration / count`, for `i` from zero through `count - 1`. The first sample is at `start`, and the end is excluded. The range must fit within the asset duration, have a nonnegative start and positive duration, and use numeric times with epoch zero. `count` must be between 1 and 1000, and every sample time must be exactly representable. If any frame fails, the entire request fails without returning a partial array.
 
-All screenshot methods, including the convenience cover and screenshot methods, return a `PSImageGenerationRequest *`. Retain the request and call `[request cancel]` from any queue; cancellation also covers preparation, and repeated calls have no additional effect. Each convenience request completes asynchronously on the main queue exactly once, with either its image or images, or an error. If cancellation takes effect before the result, completion receives an `NSCocoaErrorDomain` / `NSUserCancelledError` error; cancellation after completion has no effect. Requests are independent and do not cancel other screenshot requests.
+All `AVAsset` screenshot methods return `void`. Cover, single-frame, batch and time-range thumbnail requests share one slot per asset: starting any new image request cancels the previous one. Call `[asset ps_cancelImageGeneration]` from any queue to cancel the current request, including during preparation; repeated calls have no additional effect. Each cover, single-frame and time-range request completes asynchronously on the main queue exactly once, with either its image or images, or an error. If cancellation takes effect before the result, completion receives an `NSCocoaErrorDomain` / `NSUserCancelledError` error; cancellation after completion has no effect.
 
 These preview capabilities were inspired by SJ's design and implemented independently.
 
 ### Batch Image Generation
 
-There are two public batch entry points. `AVAsset`'s `ps_generateImagesWithTimes:configure:success:failure:` creates, configures and starts an independent `AVAssetImageGenerator` for each batch, and returns a `PSImageGenerationRequest *`. `configure` runs synchronously on the calling thread and must only configure the generator; do not start or cancel generation inside it. Retain the returned request and call `cancel` to cancel that batch. The former `ps_imageGenerator` property and `ps_cancelImageGeneration` method are no longer available.
+There are two public batch entry points. `AVAsset`'s `ps_generateImagesWithTimes:configure:success:failure:` creates, configures and starts an `AVAssetImageGenerator` in the asset's shared image slot. `configure` runs synchronously on the calling thread and must only configure the generator; do not start or cancel generation inside it. Use `ps_cancelImageGeneration` to cancel the current image request.
 
 ```objc
-PSImageGenerationRequest *request = [asset ps_generateImagesWithTimes:times
+[asset ps_generateImagesWithTimes:times
     configure:^(AVAssetImageGenerator *generator) {
         generator.appliesPreferredTrackTransform = YES;
     } success:^(AVAssetImageGenerator *generator, UIImage *image) {
@@ -70,27 +70,27 @@ PSImageGenerationRequest *request = [asset ps_generateImagesWithTimes:times
         // Handle an individual frame failure.
     }];
 
-// Keep the request and cancel it when this batch should be cancelled.
-[request cancel];
+// Cancel the current image request on this asset.
+[asset ps_cancelImageGeneration];
 ```
 
 Per-frame callbacks are delivered asynchronously on the main queue. Cancelled frames do not call `success` or `failure`; frames already generated may still be delivered after cancellation. An empty batch reports one failure. These callbacks do not signal completion of the whole batch.
 
 The `AVAssetImageGenerator` category also provides `+ps_generateImagesWithAsset:requestedTimes:configure:success:failure:`. It returns no request: `configure` runs asynchronously on the main queue and receives the generator. Configure it there and retain it if needed to cancel remaining frames with `cancelAllCGImageGeneration`. Calling that method inside `configure` cancels the entire batch before it starts, with no success or failure callbacks, even for an empty time array. Otherwise, per-frame callbacks run asynchronously on the main queue; cancelled frames do not call back, and already generated frames may still be delivered. An empty array reports one failure. These callbacks do not signal completion of the whole batch.
 
-## Independent AVAsset Export Sessions
+## AVAsset Export Sessions
 
-`AVAsset` also provides independent session-based export APIs:
+`AVAsset` also provides session-based export APIs:
 
 - `ps_exportSessionWithPreset:configure:completion:` creates and starts a system `AVAssetExportSession`.
 - `ps_exportSessionWithConfiguration:completion:` creates and starts a custom `PSAVAssetExportSession`.
 
-Both methods return the session for this export, or `nil` if the session cannot be created. `configure` runs synchronously on the calling thread and must not start or cancel the session. Retain the returned session and call its `cancelExport` to request cancellation. Each session is single-use; do not reuse it for another export.
+Both methods return `void`. `configure` runs synchronously on the calling thread and must not start or cancel the session. Each asset has separate system and custom export slots: a new export cancels the previous export in the same slot, while the other export category and image generation remain independent. Call `ps_cancelSystemExport` or `ps_cancelCustomExport` on the asset to cancel the current export in that slot. Each underlying session is single-use; do not reuse it for another export.
 
 The completion block has the form `(AVAssetExportSessionStatus status, NSURL *outputURL, NSError *error)` and, when supplied, is called exactly once asynchronously on the main queue. The terminal status is `AVAssetExportSessionStatusCompleted`, `AVAssetExportSessionStatusFailed`, or `AVAssetExportSessionStatusCancelled`. A successful export supplies `outputURL`; failed and cancelled exports supply `nil`. Cancellation can wait for a blocking read in the underlying export to finish before the completion block is delivered.
 
 ```objc
-AVAssetExportSession *session = [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality
+[asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality
     configure:^(AVAssetExportSession *session) {
         session.outputURL = outputURL;
         session.outputFileType = AVFileTypeMPEG4;
@@ -100,25 +100,24 @@ AVAssetExportSession *session = [asset ps_exportSessionWithPreset:AVAssetExportP
         }
     }];
 
-// Keep the returned session and call this when cancellation is requested.
-if (session != nil) {
-    [session cancelExport];
-}
+// Cancel the current system export when needed.
+[asset ps_cancelSystemExport];
 ```
 
 The custom form has the same completion and cancellation contract:
 
 ```objc
-PSAVAssetExportSession *session = [asset ps_exportSessionWithConfiguration:
+[asset ps_exportSessionWithConfiguration:
     ^(PSAVAssetExportSession *session) {
         session.outputURL = outputURL;
         // Configure video/audio inputs or handlers here.
     } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
         // Runs asynchronously on the main queue.
     }];
+[asset ps_cancelCustomExport];
 ```
 
-The former `AVAsset` convenience export methods, `aSession`, `pSession`, and `ps_cancelExport` have been removed. Retain and cancel each returned session directly. Unlike the former convenience methods, the new completion reports cancellation and always runs asynchronously on the main queue. `PSExportResult` has been replaced by `AVAssetExportSessionStatus`.
+The former `AVAsset` convenience export methods, `aSession`, `pSession`, and `ps_cancelExport` have been removed. Use the corresponding asset cancellation method. The completion reports cancellation and always runs asynchronously on the main queue. `PSExportResult` has been replaced by `AVAssetExportSessionStatus`. Direct `PSAVAssetExportSession` and `AVAssetImageGenerator` category APIs retain their own cancellation contracts.
 
 ## Migration
 
@@ -146,12 +145,12 @@ The following public API changes are breaking: old selectors, property, and type
 | `ps_export:progressHandler:onCompletion:` (image) | `ps_exportImageDataToURL:progressHandler:completion:` |
 | `ps_export:onPrepare:onSuccess:onFailure:` or `ps_exportWithPreset:configure:success:failure:` (system video export) | `ps_exportSessionWithPreset:configure:completion:` |
 | `ps_export:onSuccess:onFailure:` or `ps_exportWithConfiguration:success:failure:` (custom video export) | `ps_exportSessionWithConfiguration:completion:` |
-| `aSession`, `pSession`, `ps_cancelExport` | Retain the returned session and call `cancelExport` |
+| `aSession`, `pSession`, `ps_cancelExport` | `ps_cancelSystemExport` or `ps_cancelCustomExport` on the asset |
 | `PSExportResult` | `AVAssetExportSessionStatus` |
 | `+ps_exportAsset:presetName:onPrepare:onSuccess:onFailure:` | `+ps_exportAsset:presetName:configure:success:failure:` |
 | `+ps_exportAsset:onPrepare:onSuccess:onFailure:` | `+ps_exportAsset:configure:success:failure:` |
 | `ps_generateImagesWithTimes:onPrepare:onSuccess:onFailure:` | `ps_generateImagesWithTimes:configure:success:failure:` |
-| `ps_imageGenerator`, `ps_cancelImageGeneration` | Retain the request returned by `ps_generateImagesWithTimes:configure:success:failure:` and call `cancel` |
+| `ps_imageGenerator` or a returned image request | `ps_cancelImageGeneration` on the asset |
 | `PSAVAssetExportSession.processBlock` | `PSAVAssetExportSession.progressHandler` |
 | `PSAVExportSessionProcessBlock` | `PSAVExportSessionProgressHandler` |
 | `exportSession:didOutputPixelBuffer:presentationTime:` | `exportSession:processPixelBuffer:elapsedTime:` |
@@ -164,7 +163,7 @@ For the removed image and Live Photo forwarding methods, create the correspondin
 
 - Photos image requests may deliver multiple results. Authorization can call back synchronously when the status is already determined; a system authorization request returns on the main queue. Resource request progress callbacks run on the Photos callback queue, and their `stop` pointer is valid only during the callback. Image data export progress is dispatched to the main queue.
 - The AVAsset batch image method runs configuration synchronously on the calling thread and delivers per-frame callbacks asynchronously on the main queue. `success:` and `failure:` describe individual frames, not completion of the batch. Cancelled frames do not call back; an empty batch reports one failure. Already generated frames may still be delivered after cancellation.
-- For the independent AVAsset export methods, configuration runs inline and completion reports success, failure, or cancellation asynchronously on the main queue. The underlying custom session's completion runs once on its serial export queue, including cancellation; its progress and pixel-buffer callbacks use that queue too.
+- For the AVAsset export methods, configuration runs inline and completion reports success, failure, or cancellation asynchronously on the main queue. The underlying custom session's completion runs once on its serial export queue, including cancellation; its progress and pixel-buffer callbacks use that queue too.
 - Image data export can omit its completion on cancellation. Existing request IDs and cancellation mechanisms retain their behavior.
 - The delegate's `elapsedTime` names the existing time relative to the start of the export range; its calculation is unchanged. `pixelBufferHandler` continues to take precedence over the delegate when both are set.
 
@@ -172,7 +171,7 @@ For the removed image and Live Photo forwarding methods, create the correspondin
 
 ### Earlier Changes
 
-- `ps_coverImage` and `ps_screenshotAtTime:` are replaced by `ps_coverImageWithCompletion:` and `ps_screenshotAtTime:completion:`. Their completion runs asynchronously on the main queue; call `cancel` on the returned request to cancel it, including during preparation.
+- `ps_coverImage` and `ps_screenshotAtTime:` are replaced by `ps_coverImageWithCompletion:` and `ps_screenshotAtTime:completion:`. Their completion runs asynchronously on the main queue; call `ps_cancelImageGeneration` on the asset to cancel the current image request, including during preparation.
 - `ps_requestImageWithSize:progressHandler:resultHandler:` takes pixel dimensions directly. Convert view dimensions using the view's display scale before calling it, or pass `PHImageManagerMaximumSize`.
 - Replace the instance method `ps_isIniCloud` with `ps_requestLocalAvailabilityWithCompletion:`. This asynchronous, cancellable probe reads the selected resource without network access; its result distinguishes local availability, network access required, cancellation and errors. The `+ps_isIniCloud:` result-dictionary helper remains available.
 - The public `PHAsset` helpers `ps_fileName`, `ps_UTIString`, `ps_isPNG`, and `ps_isJPEG` remain available. They synchronously read Photos resource metadata as needed, which may affect the main thread; this metadata access does not guarantee a log. `ps_fileName` uses `filename` on iOS 27 and later and `originalFilename` on iOS 15 through 26, with an availability check. `ps_UTIString` reads the resource's content type identifier, and the PNG/JPEG helpers use that identifier with a filename-extension fallback. `ps_resourceWithType:` is public and returns exactly the first resource matching the requested type, or `nil` when none matches. The `ps_isGIF` and `ps_isVideo` APIs remain available.

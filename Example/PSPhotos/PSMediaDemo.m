@@ -17,13 +17,14 @@
 @property (nonatomic, strong) NSURL *videoURL;
 @property (nonatomic, strong) NSURL *outputURL;
 @property (nonatomic, strong) AVURLAsset *asset;
-@property (nonatomic, strong) AVAssetExportSession *systemExport;
-@property (nonatomic, strong) PSAVAssetExportSession *customExport;
+@property (nonatomic, weak) AVAssetExportSession *systemExport;
+@property (nonatomic, weak) PSAVAssetExportSession *customExport;
 @property (nonatomic, strong) NSTimer *progressTimer;
-@property (nonatomic, strong) NSMutableArray<PSImageGenerationRequest *> *imageRequests;
+@property (nonatomic, strong) NSObject *operationToken;
 @property (nonatomic, assign) BOOL busy;
 @property (nonatomic, assign) BOOL leaving;
 @property (nonatomic, assign) BOOL capturing;
+@property (nonatomic, assign) BOOL exporting;
 @end
 
 @implementation PSMediaDemoViewController
@@ -118,6 +119,8 @@
 {
     self.busy = NO;
     self.capturing = NO;
+    self.exporting = NO;
+    self.operationToken = nil;
     [self.progressTimer invalidate];
     self.progressTimer = nil;
     if (!self.leaving) self.statusLabel.text = message;
@@ -125,17 +128,20 @@
 
 - (void)cancelOperations
 {
-    NSArray<PSImageGenerationRequest *> *requests = self.imageRequests;
-    self.imageRequests = nil;
-    for (PSImageGenerationRequest *request in requests) [request cancel];
+    self.operationToken = nil;
+    [self.progressTimer invalidate];
+    self.progressTimer = nil;
+    if (self.capturing) [self.asset ps_cancelImageGeneration];
+    if (self.exporting) {
+        [self.asset ps_cancelSystemExport];
+        [self.asset ps_cancelCustomExport];
+    }
     for (UIView *view in self.framesStack.arrangedSubviews) {
         if ([view isKindOfClass:UILabel.class]) {
             UILabel *label = (UILabel *)view;
             if ([label.text hasSuffix:@"正在截图…"]) label.text = [label.text stringByReplacingOccurrencesOfString:@"正在截图…" withString:@"已取消"];
         }
     }
-    [self.systemExport cancelExport];
-    [self.customExport cancelExport];
 }
 
 - (void)action:(UIButton *)button
@@ -153,10 +159,12 @@
     }
     if (button.tag == 10) {
         if (!self.busy) return;
+        BOOL wasCapturing = self.capturing;
+        BOOL wasExporting = self.exporting;
         [self cancelOperations];
-        if (self.capturing) [self finish:@"截图已取消。"];
-        else if (!self.systemExport && !self.customExport) self.statusLabel.text = @"素材生成或保存会继续完成。";
-        else self.statusLabel.text = @"正在取消导出…";
+        if (wasCapturing) [self finish:@"截图已取消。"];
+        else if (wasExporting) [self finish:@"导出已取消。"];
+        else self.statusLabel.text = @"素材生成或保存会继续完成。";
         return;
     }
     if (self.busy) { self.statusLabel.text = @"请等待当前操作完成。"; return; }
@@ -318,97 +326,93 @@
     }
     self.busy = YES;
     self.capturing = YES;
-    self.imageRequests = [NSMutableArray array];
+    NSObject *operationToken = [NSObject new];
+    self.operationToken = operationToken;
     self.statusLabel.text = @"正在截图…";
     if (kind == 7) {
-        NSArray *times = @[[NSValue valueWithCMTime:CMTimeMakeWithSeconds(0.5, 600)], [NSValue valueWithCMTime:CMTimeMakeWithSeconds(1.5, 600)], [NSValue valueWithCMTime:CMTimeMakeWithSeconds(2.5, 600)]];
-        __block NSUInteger completed = 0;
-        __block NSUInteger failures = 0;
+        NSArray<NSNumber *> *times = @[@0.5, @1.5, @2.5];
         for (UIView *view in self.framesStack.arrangedSubviews) [view removeFromSuperview];
-        for (NSValue *time in times) {
+        for (NSNumber *time in times) {
             UILabel *label = [[UILabel alloc] init];
             label.numberOfLines = 0;
-            label.text = [NSString stringWithFormat:@"%.1f 秒：正在截图…", CMTimeGetSeconds(time.CMTimeValue)];
+            label.text = [NSString stringWithFormat:@"%.1f 秒：正在截图…", time.doubleValue];
             [self.framesStack addArrangedSubview:label];
             UIImageView *frameView = [[UIImageView alloc] init];
             frameView.contentMode = UIViewContentModeScaleAspectFit;
             [frameView.heightAnchor constraintEqualToConstant:150].active = YES;
             frameView.hidden = YES;
             [self.framesStack addArrangedSubview:frameView];
-            __block __weak PSImageGenerationRequest *imageRequest;
-            PSImageGenerationRequest *request = [self.asset ps_screenshotAtTime:time.CMTimeValue completion:^(UIImage *image, NSError *error) {
-                if (![self.imageRequests containsObject:imageRequest]) return;
-                [self.imageRequests removeObject:imageRequest];
-                if (image) {
-                    frameView.image = image;
-                    frameView.hidden = NO;
-                    label.text = [NSString stringWithFormat:@"%.1f 秒：完成", CMTimeGetSeconds(time.CMTimeValue)];
-                } else {
-                    failures++;
-                    label.text = [NSString stringWithFormat:@"%.1f 秒：%@", CMTimeGetSeconds(time.CMTimeValue), error.localizedDescription ?: @"截图失败"];
-                }
-                completed++;
-                self.statusLabel.text = [NSString stringWithFormat:@"批量截图 %lu/%lu，失败 %lu", (unsigned long)completed, (unsigned long)times.count, (unsigned long)failures];
-                if (completed == times.count) {
-                    self.imageRequests = nil;
-                    [self finish:self.statusLabel.text];
-                }
-            }];
-            imageRequest = request;
-            [self.imageRequests addObject:request];
         }
+        [self captureTimes:times index:0 failures:0 token:operationToken];
     } else {
-        __block __weak PSImageGenerationRequest *imageRequest;
         void (^completion)(UIImage *, NSError *) = ^(UIImage *image, NSError *error) {
-            if (![self.imageRequests containsObject:imageRequest]) return;
-            self.imageRequests = nil;
+            if (self.operationToken != operationToken) return;
             if (image) self.imageView.image = image;
             [self finish:error ? error.localizedDescription : @"截图完成。"];
         };
-        PSImageGenerationRequest *request = kind == 5 ? [self.asset ps_coverImageWithCompletion:completion] : [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) completion:completion];
-        imageRequest = request;
-        [self.imageRequests addObject:request];
+        if (kind == 5) [self.asset ps_coverImageWithCompletion:completion];
+        else [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) completion:completion];
     }
+}
+
+- (void)captureTimes:(NSArray<NSNumber *> *)times index:(NSUInteger)index failures:(NSUInteger)failures token:(NSObject *)token
+{
+    double seconds = times[index].doubleValue;
+    [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) completion:^(UIImage *image, NSError *error) {
+        if (self.operationToken != token) return;
+        UILabel *label = (UILabel *)self.framesStack.arrangedSubviews[index * 2];
+        UIImageView *frameView = (UIImageView *)self.framesStack.arrangedSubviews[index * 2 + 1];
+        if (image) {
+            frameView.image = image;
+            frameView.hidden = NO;
+            label.text = [NSString stringWithFormat:@"%.1f 秒：完成", seconds];
+        } else {
+            label.text = [NSString stringWithFormat:@"%.1f 秒：%@", seconds, error.localizedDescription ?: @"截图失败"];
+        }
+        NSUInteger completed = index + 1;
+        NSUInteger failureCount = failures + (image ? 0 : 1);
+        self.statusLabel.text = [NSString stringWithFormat:@"批量截图 %lu/%lu，失败 %lu", (unsigned long)completed, (unsigned long)times.count, (unsigned long)failureCount];
+        if (completed == times.count) [self finish:self.statusLabel.text];
+        else [self captureTimes:times index:completed failures:failureCount token:token];
+    }];
 }
 
 - (void)exportCustom:(BOOL)custom
 {
     NSURL *url = [self newURL:@"mp4"];
     self.busy = YES;
+    self.exporting = YES;
+    NSObject *operationToken = [NSObject new];
+    self.operationToken = operationToken;
     if (self.outputURL) [[NSFileManager defaultManager] removeItemAtURL:self.outputURL error:nil];
     self.outputURL = nil;
     self.progressView.progress = 0;
     self.statusLabel.text = @"正在导出…";
     if (custom) {
-        PSAVAssetExportSession *session = [[PSAVAssetExportSession alloc] initWithAsset:self.asset];
-        self.customExport = session;
-        session.outputURL = url;
-        session.outputFileType = AVFileTypeMPEG4;
-        session.videoSettings = [self.asset ps_defaultVideoSettings];
-        [session exportAsynchronouslyWithCompletionHandler:^{
-            dispatch_async(dispatch_get_main_queue(), ^{
-                self.customExport = nil;
-                [self exportFinished:session.status error:session.error URL:url];
-            });
+        [self.asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *session) {
+            self.customExport = session;
+            session.outputURL = url;
+            session.outputFileType = AVFileTypeMPEG4;
+            session.videoSettings = [self.asset ps_defaultVideoSettings];
+        } completion:^(AVAssetExportSessionStatus status, NSURL *outputURL, NSError *error) {
+            if (self.operationToken != operationToken) { [[NSFileManager defaultManager] removeItemAtURL:url error:nil]; return; }
+            [self exportFinished:status error:error URL:outputURL ?: url];
         }];
     } else {
-        AVAssetExportSession *session = [[AVAssetExportSession alloc] initWithAsset:self.asset presetName:AVAssetExportPresetMediumQuality];
-        if (!session) { [self finish:@"无法创建系统导出会话。"]; return; }
-        self.systemExport = session;
-        session.outputURL = url;
-        session.outputFileType = AVFileTypeMPEG4;
-        [session exportAsynchronouslyWithCompletionHandler:^{
-            dispatch_async(dispatch_get_main_queue(), ^{
-                self.systemExport = nil;
-                [self exportFinished:session.status error:session.error URL:url];
-            });
+        [self.asset ps_exportSessionWithPreset:AVAssetExportPresetMediumQuality configure:^(AVAssetExportSession *session) {
+            self.systemExport = session;
+            session.outputURL = url;
+            session.outputFileType = AVFileTypeMPEG4;
+        } completion:^(AVAssetExportSessionStatus status, NSURL *outputURL, NSError *error) {
+            if (self.operationToken != operationToken) { [[NSFileManager defaultManager] removeItemAtURL:url error:nil]; return; }
+            [self exportFinished:status error:error URL:outputURL ?: url];
         }];
     }
     __weak typeof(self) weakSelf = self;
     self.progressTimer = [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) {
         typeof(self) self = weakSelf;
         if (!self) { [timer invalidate]; return; }
-        self.progressView.progress = self.systemExport ? self.systemExport.progress : self.customExport.progress;
+        self.progressView.progress = custom ? self.customExport.progress : self.systemExport.progress;
     }];
 }
 
