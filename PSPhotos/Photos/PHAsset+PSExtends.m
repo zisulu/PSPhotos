@@ -16,11 +16,13 @@
 @interface PHAsset_PSExtends : NSObject @end
 @implementation PHAsset_PSExtends @end
 
-static PHAssetResource *PSPrimaryAssetResource(PHAsset *asset, BOOL preferCurrent)
+@implementation PHAsset (PSExtends)
+
+- (nullable PHAssetResource *)ps_primaryResourcePreferCurrent:(BOOL)preferCurrent
 {
     PHAssetResourceType originalType;
     PHAssetResourceType currentType;
-    switch (asset.mediaType) {
+    switch (self.mediaType) {
         case PHAssetMediaTypeImage:
             originalType = PHAssetResourceTypePhoto;
             currentType = PHAssetResourceTypeFullSizePhoto;
@@ -38,18 +40,22 @@ static PHAssetResource *PSPrimaryAssetResource(PHAsset *asset, BOOL preferCurren
     PHAssetResourceType preferredType = preferCurrent ? currentType : originalType;
     PHAssetResourceType fallbackType = preferCurrent ? originalType : currentType;
     PHAssetResource *fallback = nil;
-    for (PHAssetResource *resource in [PHAssetResource assetResourcesForAsset:asset]) {
-        if (resource.type == preferredType) {
-            return resource;
-        }
-        if (resource.type == fallbackType && !fallback) {
-            fallback = resource;
-        }
+    for (PHAssetResource *resource in [PHAssetResource assetResourcesForAsset:self]) {
+        if (resource.type == preferredType) return resource;
+        if (resource.type == fallbackType && !fallback) fallback = resource;
     }
     return fallback;
 }
 
-@implementation PHAsset (PSExtends)
+- (nullable PHAssetResource *)ps_resourceWithType:(PHAssetResourceType)type
+{
+    for (PHAssetResource *resource in [PHAssetResource assetResourcesForAsset:self]) {
+        if (resource.type == type) {
+            return resource;
+        }
+    }
+    return nil;
+}
 
 - (BOOL)ps_isGIF
 {
@@ -82,21 +88,19 @@ static PHAssetResource *PSPrimaryAssetResource(PHAsset *asset, BOOL preferCurren
 
 - (NSString *)ps_fileName
 {
-    PHAssetResource *resource = PSPrimaryAssetResource(self, NO);
+    PHAssetResource *resource = [self ps_primaryResourcePreferCurrent:NO];
     if (@available(iOS 27.0, *)) {
         return resource.filename;
     }
-    // This public property is needed on iOS 15–26; iOS 27 uses filename above.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    NSString *filename = resource.originalFilename;
+    return resource.originalFilename;
 #pragma clang diagnostic pop
-    return filename;
 }
 
 - (NSString *)ps_UTIString
 {
-    PHAssetResource *resource = PSPrimaryAssetResource(self, NO);
+    PHAssetResource *resource = [self ps_primaryResourcePreferCurrent:NO];
     if (@available(iOS 26.0, *)) {
         return resource.contentType.identifier;
     }
@@ -105,7 +109,7 @@ static PHAssetResource *PSPrimaryAssetResource(PHAsset *asset, BOOL preferCurren
 
 - (PHAssetResourceDataRequestID)ps_requestLocalAvailabilityWithCompletion:(void (^)(PSAssetLocalAvailability, NSError * _Nullable))completion
 {
-    PHAssetResource *resource = PSPrimaryAssetResource(self, YES);
+    PHAssetResource *resource = [self ps_primaryResourcePreferCurrent:YES];
     if (!resource) {
         dispatch_async(dispatch_get_main_queue(), ^{
             NSError *error = [NSError ps_errorWithMessage:@"没有可读取的主媒体资源" code:PSErrorCodeInvalid];
@@ -185,30 +189,6 @@ static PHAssetResource *PSPrimaryAssetResource(PHAsset *asset, BOOL preferCurren
     return NO;
 }
 
-- (PHImageRequestID)ps_requestImageWithOptions:(void (^)(PHImageRequestOptions * _Nonnull))optionsHandler
-                                    targetSize:(CGSize)targetSize
-                                   contentMode:(PHImageContentMode)contentMode
-                                  resultHandler:(void (^)(UIImage * _Nullable, NSDictionary * _Nullable))completion
-{
-    PHImageRequestOptions *requestOptions = [[PHImageRequestOptions alloc] init];
-    if (optionsHandler) {
-        optionsHandler(requestOptions);
-    }
-    return [[PHImageManager defaultManager] requestImageForAsset:self targetSize:targetSize contentMode:contentMode options:requestOptions resultHandler:completion];
-}
-
-- (PHImageRequestID)ps_requestLivePhotoWithOptions:(void (^)(PHLivePhotoRequestOptions * _Nonnull))optionsHandler
-                                        targetSize:(CGSize)targetSize
-                                       contentMode:(PHImageContentMode)contentMode
-                                     resultHandler:(void (^)(PHLivePhoto * _Nullable, NSDictionary * _Nullable))completion
-{
-    PHLivePhotoRequestOptions *requestOptions = [[PHLivePhotoRequestOptions alloc] init];
-    if (optionsHandler) {
-        optionsHandler(requestOptions);
-    }
-    return [[PHImageManager defaultManager] requestLivePhotoForAsset:self targetSize:targetSize contentMode:contentMode options:requestOptions resultHandler:completion];
-}
-
 - (PHImageRequestID)ps_requestImageDataWithOptions:(void (^)(PHImageRequestOptions * _Nonnull))optionsHandler resultHandler:(void (^)(NSData * _Nullable, NSString * _Nullable, UIImageOrientation, NSDictionary * _Nullable))completion
 {
     PHImageRequestOptions *requestOptions = [[PHImageRequestOptions alloc] init];
@@ -216,24 +196,6 @@ static PHAssetResource *PSPrimaryAssetResource(PHAsset *asset, BOOL preferCurren
         optionsHandler(requestOptions);
     }
     return [[PHImageManager defaultManager] ps_requestImageDataForAsset:self options:requestOptions resultHandler:completion];
-}
-
-- (PHImageRequestID)ps_requestPlayerItemWithProgressHandler:(PHAssetVideoProgressHandler)progressHandler resultHandler:(nonnull void (^)(AVPlayerItem * _Nullable, NSDictionary * _Nullable))completion
-{
-    PHVideoRequestOptions *requestOptions = [[PHVideoRequestOptions alloc] init];
-    requestOptions.networkAccessAllowed = YES;
-    requestOptions.deliveryMode = PHVideoRequestOptionsDeliveryModeHighQualityFormat;
-    requestOptions.progressHandler = progressHandler;
-    return [[PHImageManager defaultManager] requestPlayerItemForVideo:self options:requestOptions resultHandler:completion];
-}
-
-- (PHImageRequestID)ps_requestVideoAssetWithProgressHandler:(PHAssetVideoProgressHandler)progressHandler resultHandler:(nonnull void (^)(AVAsset * _Nullable, AVAudioMix * _Nullable, NSDictionary * _Nullable))completion
-{
-    PHVideoRequestOptions *requestOptions = [[PHVideoRequestOptions alloc] init];
-    requestOptions.networkAccessAllowed = YES;
-    requestOptions.deliveryMode = PHVideoRequestOptionsDeliveryModeHighQualityFormat;
-    requestOptions.progressHandler = progressHandler;
-    return [[PHImageManager defaultManager] requestAVAssetForVideo:self options:requestOptions resultHandler:completion];
 }
 
 @end
@@ -244,13 +206,13 @@ static PHAssetResource *PSPrimaryAssetResource(PHAsset *asset, BOOL preferCurren
                             progressHandler:(nullable PHAssetImageProgressHandler)progressHandler
                                resultHandler:(nonnull void (^)(UIImage * _Nullable, NSDictionary * _Nullable))completion
 {
-    return [self ps_requestImageWithOptions:^(PHImageRequestOptions * _Nonnull options) {
-        options.networkAccessAllowed = YES;
-        if (!CGSizeEqualToSize(targetSize, PHImageManagerMaximumSize)) {
-            options.resizeMode = PHImageRequestOptionsResizeModeFast;
-        }
-        options.progressHandler = progressHandler;
-    } targetSize:targetSize contentMode:PHImageContentModeAspectFill resultHandler:completion];
+    PHImageRequestOptions *options = [[PHImageRequestOptions alloc] init];
+    options.networkAccessAllowed = YES;
+    if (!CGSizeEqualToSize(targetSize, PHImageManagerMaximumSize)) {
+        options.resizeMode = PHImageRequestOptionsResizeModeFast;
+    }
+    options.progressHandler = progressHandler;
+    return [[PHImageManager defaultManager] requestImageForAsset:self targetSize:targetSize contentMode:PHImageContentModeAspectFill options:options resultHandler:completion];
 }
 
 - (PHImageRequestID)ps_requestImageDataWithProgressHandler:(PHAssetImageProgressHandler)progressHandler

@@ -20,11 +20,10 @@
 @property (nonatomic, strong) AVAssetExportSession *systemExport;
 @property (nonatomic, strong) PSAVAssetExportSession *customExport;
 @property (nonatomic, strong) NSTimer *progressTimer;
-@property (nonatomic, copy) dispatch_block_t cancelImage;
+@property (nonatomic, strong) NSMutableArray<PSImageGenerationRequest *> *imageRequests;
 @property (nonatomic, assign) BOOL busy;
 @property (nonatomic, assign) BOOL leaving;
 @property (nonatomic, assign) BOOL capturing;
-@property (nonatomic, assign) NSUInteger imageRequest;
 @end
 
 @implementation PSMediaDemoViewController
@@ -126,16 +125,15 @@
 
 - (void)cancelOperations
 {
-    self.imageRequest++;
-    if (self.cancelImage) self.cancelImage();
-    self.cancelImage = nil;
+    NSArray<PSImageGenerationRequest *> *requests = self.imageRequests;
+    self.imageRequests = nil;
+    for (PSImageGenerationRequest *request in requests) [request cancel];
     for (UIView *view in self.framesStack.arrangedSubviews) {
         if ([view isKindOfClass:UILabel.class]) {
             UILabel *label = (UILabel *)view;
             if ([label.text hasSuffix:@"正在截图…"]) label.text = [label.text stringByReplacingOccurrencesOfString:@"正在截图…" withString:@"已取消"];
         }
     }
-    [self.asset ps_cancelImageGeneration];
     [self.systemExport cancelExport];
     [self.customExport cancelExport];
 }
@@ -320,14 +318,13 @@
     }
     self.busy = YES;
     self.capturing = YES;
-    NSUInteger request = ++self.imageRequest;
+    self.imageRequests = [NSMutableArray array];
     self.statusLabel.text = @"正在截图…";
     if (kind == 7) {
         NSArray *times = @[[NSValue valueWithCMTime:CMTimeMakeWithSeconds(0.5, 600)], [NSValue valueWithCMTime:CMTimeMakeWithSeconds(1.5, 600)], [NSValue valueWithCMTime:CMTimeMakeWithSeconds(2.5, 600)]];
         __block NSUInteger completed = 0;
         __block NSUInteger failures = 0;
         for (UIView *view in self.framesStack.arrangedSubviews) [view removeFromSuperview];
-        NSMutableArray<dispatch_block_t> *cancellations = [NSMutableArray array];
         for (NSValue *time in times) {
             UILabel *label = [[UILabel alloc] init];
             label.numberOfLines = 0;
@@ -338,8 +335,10 @@
             [frameView.heightAnchor constraintEqualToConstant:150].active = YES;
             frameView.hidden = YES;
             [self.framesStack addArrangedSubview:frameView];
-            dispatch_block_t cancel = [self.asset ps_screenshotAtTime:time.CMTimeValue completion:^(UIImage *image, NSError *error) {
-                if (request != self.imageRequest) return;
+            __block __weak PSImageGenerationRequest *imageRequest;
+            PSImageGenerationRequest *request = [self.asset ps_screenshotAtTime:time.CMTimeValue completion:^(UIImage *image, NSError *error) {
+                if (![self.imageRequests containsObject:imageRequest]) return;
+                [self.imageRequests removeObject:imageRequest];
                 if (image) {
                     frameView.image = image;
                     frameView.hidden = NO;
@@ -351,21 +350,24 @@
                 completed++;
                 self.statusLabel.text = [NSString stringWithFormat:@"批量截图 %lu/%lu，失败 %lu", (unsigned long)completed, (unsigned long)times.count, (unsigned long)failures];
                 if (completed == times.count) {
-                    self.cancelImage = nil;
+                    self.imageRequests = nil;
                     [self finish:self.statusLabel.text];
                 }
             }];
-            [cancellations addObject:cancel];
+            imageRequest = request;
+            [self.imageRequests addObject:request];
         }
-        self.cancelImage = ^{ for (dispatch_block_t cancel in cancellations) cancel(); };
     } else {
+        __block __weak PSImageGenerationRequest *imageRequest;
         void (^completion)(UIImage *, NSError *) = ^(UIImage *image, NSError *error) {
-            if (request != self.imageRequest) return;
-            self.cancelImage = nil;
+            if (![self.imageRequests containsObject:imageRequest]) return;
+            self.imageRequests = nil;
             if (image) self.imageView.image = image;
             [self finish:error ? error.localizedDescription : @"截图完成。"];
         };
-        self.cancelImage = kind == 5 ? [self.asset ps_coverImageWithCompletion:completion] : [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) completion:completion];
+        PSImageGenerationRequest *request = kind == 5 ? [self.asset ps_coverImageWithCompletion:completion] : [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) completion:completion];
+        imageRequest = request;
+        [self.imageRequests addObject:request];
     }
 }
 

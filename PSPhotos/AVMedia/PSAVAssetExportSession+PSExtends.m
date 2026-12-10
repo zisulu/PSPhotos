@@ -9,10 +9,6 @@
 #import "PSAVAssetExportSession+PSExtends.h"
 #import "PSDefines.h"
 
-@interface PSAVAssetExportSession (PSExportInternal)
-- (void)ps_startExportWithCompletion:(void (^)(NSURL *outputURL))handler;
-@end
-
 /// Dummy class for category
 @interface PSAVAssetExportSession_PSExtends : NSObject @end
 @implementation PSAVAssetExportSession_PSExtends @end
@@ -30,7 +26,8 @@
     if (prepare) {
         prepare(exportSession);
     }
-    [exportSession ps_startExportWithCompletion:^(NSURL *outputURL) {
+    [exportSession exportAsynchronouslyWithCompletionHandler:^{
+        NSURL *outputURL = exportSession.outputURL;
         AVAssetExportSessionStatus status = exportSession.status;
         NSError *error = exportSession.error;
         if (finish) {

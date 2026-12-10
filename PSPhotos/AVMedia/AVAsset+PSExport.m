@@ -7,48 +7,89 @@
 //
 
 #import "AVAsset+PSExport.h"
+#import "PSAVAssetExportSession.h"
 #import "PSDefines.h"
 #import "AVAsset+PSExtends.h"
-#import <objc/runtime.h>
-#import "AVAssetExportSession+PSExtends.h"
-#import "PSAVAssetExportSession+PSExtends.h"
-#import "AVAssetImageGenerator+PSExtends.h"
+#import <dispatch/dispatch.h>
 #import <math.h>
+#import <errno.h>
+#import <string.h>
 
-@interface AVAssetExportSession (PSExportInternal)
-+ (void)ps_exportAsset:(AVAsset *)asset presetName:(NSString *)presetName configure:(void (^)(AVAssetExportSession *))prepare success:(void (^)(AVAssetExportSession *, NSURL *))success failure:(void (^)(AVAssetExportSession *, NSError *))failure onFinish:(void (^)(AVAssetExportSession *))finish;
-@end
-
-@interface PSAVAssetExportSession (PSExportInternal)
-+ (void)ps_exportAsset:(AVAsset *)asset configure:(void (^)(PSAVAssetExportSession *))prepare success:(void (^)(PSAVAssetExportSession *, NSURL *))success failure:(void (^)(PSAVAssetExportSession *, NSError *))failure onFinish:(void (^)(PSAVAssetExportSession *))finish;
-@end
-
-@interface PSExportPreparation : NSObject
+@interface PSImageGenerationRequest ()
 @property (nonatomic) BOOL cancelled;
-@end
-@implementation PSExportPreparation
-@end
-
-@interface PSImageGenerationRequest : NSObject
-@property (nonatomic) BOOL cancelled;
+@property (nonatomic) BOOL finished;
 @property (nonatomic, strong) AVAssetImageGenerator *generator;
-@end
-@implementation PSImageGenerationRequest
+@property (nonatomic, copy) dispatch_block_t cancelHandler;
+- (BOOL)startGenerator:(AVAssetImageGenerator *)generator times:(NSArray<NSValue *> *)times result:(void (^)(AVAssetImageGenerator *, UIImage *, NSError *, AVAssetImageGeneratorResult, BOOL))result;
+- (BOOL)finishCancelled:(BOOL *)cancelled;
 @end
 
-@interface AVAssetImageGenerator (PSImageGenerationInternal)
-+ (void)ps_generateImagesWithAsset:(AVAsset *)asset requestedTimes:(NSArray<NSValue *> *)requestedTimes configure:(void (^)(AVAssetImageGenerator *))prepare success:(void (^)(AVAssetImageGenerator *, UIImage *))success failure:(void (^)(AVAssetImageGenerator *, NSError *))failure onFinish:(void (^)(AVAssetImageGenerator *))finish;
-- (void)ps_generateImagesAtTimes:(NSArray<NSValue *> *)times onResult:(void (^)(AVAssetImageGenerator *, UIImage *, NSError *, BOOL))onResult;
+__attribute__((visibility("hidden"))) void PSGenerateImages(AVAssetImageGenerator *generator, NSArray<NSValue *> *times, void (^onResult)(AVAssetImageGenerator *, UIImage *, NSError *, AVAssetImageGeneratorResult, BOOL))
+{
+    NSString *invalidReason = times.count == 0 ? @"No image times were requested." : nil;
+    for (NSValue *value in times) {
+        if (![value isKindOfClass:NSValue.class] || strcmp(value.objCType, @encode(CMTime)) != 0 || !CMTIME_IS_NUMERIC(value.CMTimeValue)) {
+            invalidReason = @"Image times must be numeric CMTime values.";
+            break;
+        }
+    }
+    if (invalidReason) {
+        NSError *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:EINVAL userInfo:@{NSLocalizedDescriptionKey: invalidReason}];
+        dispatch_async(dispatch_get_main_queue(), ^{ onResult(generator, nil, error, AVAssetImageGeneratorFailed, YES); });
+        return;
+    }
+    __block NSUInteger remaining = times.count;
+    [generator generateCGImagesAsynchronouslyForTimes:times completionHandler:^(CMTime requestedTime, CGImageRef image, CMTime actualTime, AVAssetImageGeneratorResult result, NSError *error) {
+        UIImage *resultImage = result == AVAssetImageGeneratorSucceeded && image ? [UIImage imageWithCGImage:image] : nil;
+        if (result == AVAssetImageGeneratorCancelled) {
+            error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
+        } else if (!resultImage && !error) {
+            error = [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorUnknown userInfo:@{NSLocalizedDescriptionKey: @"No image was generated."}];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ onResult(generator, resultImage, resultImage ? nil : error, result, --remaining == 0); });
+    }];
+}
+
+@implementation PSImageGenerationRequest
+
+- (void)cancel
+{
+    dispatch_block_t handler = nil;
+    @synchronized (self) {
+        if (_cancelled || _finished) return;
+        _cancelled = YES;
+        [_generator cancelAllCGImageGeneration];
+        handler = _cancelHandler;
+    }
+    if (handler) dispatch_async(dispatch_get_main_queue(), handler);
+}
+
+- (BOOL)startGenerator:(AVAssetImageGenerator *)generator times:(NSArray<NSValue *> *)times result:(void (^)(AVAssetImageGenerator *, UIImage *, NSError *, AVAssetImageGeneratorResult, BOOL))result
+{
+    @synchronized (self) {
+        if (_cancelled || _finished) return NO;
+        _generator = generator;
+        PSGenerateImages(generator, times, result);
+        return YES;
+    }
+}
+
+- (BOOL)finishCancelled:(BOOL *)cancelled
+{
+    @synchronized (self) {
+        if (_finished) return NO;
+        _finished = YES;
+        if (cancelled) *cancelled = _cancelled;
+        _generator = nil;
+        _cancelHandler = nil;
+        return YES;
+    }
+}
 @end
 
 /// Dummy class for category
 @interface AVAsset_PSExport : NSObject @end
 @implementation AVAsset_PSExport @end
-
-static const char PSSystemExportSessionKey = '\0';
-static const char PSCustomExportSessionKey = '\0';
-static const char PSExportPreparationKey = '\0';
-static const char PSAVAssetImageGeneratorKey = '\0';
 
 static BOOL PSValidMaximumSize(CGSize size)
 {
@@ -61,124 +102,77 @@ static NSError *PSImageParameterError(void)
     return [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadUnknownError userInfo:@{NSLocalizedDescriptionKey: @"Invalid image request parameters."}];
 }
 
+static NSError *PSExportCreationError(void)
+{
+    return [NSError errorWithDomain:AVFoundationErrorDomain code:PSErrorCodeExportFailed userInfo:@{
+        NSLocalizedDescriptionKey: @"无法创建导出会话",
+        NSLocalizedFailureReasonErrorKey: @"无法创建导出会话",
+    }];
+}
+
+static void PSFinishExportOnMainQueue(AVAssetExportSessionStatus status, NSURL *outputURL, NSError *error, PSExportCompletion completion)
+{
+    if (!completion) {
+        return;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        completion(status, outputURL, error);
+    });
+}
+
+static void PSFinishSessionExport(AVAssetExportSessionStatus status, NSURL *outputURL, NSError *error, PSExportCompletion completion)
+{
+    if (status != AVAssetExportSessionStatusCompleted && status != AVAssetExportSessionStatusCancelled) {
+        status = AVAssetExportSessionStatusFailed;
+    }
+    if (status == AVAssetExportSessionStatusFailed && !error) {
+        error = [NSError errorWithDomain:AVFoundationErrorDomain code:PSErrorCodeExportFailed userInfo:@{NSLocalizedDescriptionKey: @"导出失败"}];
+    }
+    PSFinishExportOnMainQueue(status, status == AVAssetExportSessionStatusCompleted ? outputURL : nil,
+                              status == AVAssetExportSessionStatusFailed ? error : nil, completion);
+}
+
 @implementation AVAsset (PSExport)
 
-- (void)setASession:(AVAssetExportSession *)aSession
+- (AVAssetExportSession *)ps_exportSessionWithPreset:(NSString *)presetName configure:(void (^)(AVAssetExportSession * _Nonnull))configure completion:(PSExportCompletion)completion
 {
-    @synchronized (self) {
-        objc_setAssociatedObject(self, &PSSystemExportSessionKey, aSession, OBJC_ASSOCIATION_RETAIN);
+    AVAssetExportSession *session = [AVAssetExportSession exportSessionWithAsset:self presetName:presetName];
+    if (!session) {
+        PSFinishExportOnMainQueue(AVAssetExportSessionStatusFailed, nil, PSExportCreationError(), completion);
+        return nil;
     }
-}
-
-- (AVAssetExportSession *)aSession
-{
-    @synchronized (self) {
-        return (AVAssetExportSession *)objc_getAssociatedObject(self, &PSSystemExportSessionKey);
+    if (configure) {
+        configure(session);
     }
-}
-
-- (void)ps_exportWithPreset:(NSString *)presetName configure:(void (^)(AVAssetExportSession * _Nonnull))prepare success:(void (^)(AVAssetExportSession * _Nonnull, NSURL * _Nonnull))success failure:(void (^)(AVAssetExportSession * _Nullable, NSError * _Nonnull))failure
-{
-    __block AVAssetExportSession *preparedSession = nil;
-    __block PSExportPreparation *preparation = nil;
-    [AVAssetExportSession ps_exportAsset:self presetName:presetName configure:^(AVAssetExportSession * _Nonnull session) {
-        @synchronized (self) {
-            preparedSession = session;
-            preparation = [PSExportPreparation new];
-            objc_setAssociatedObject(session, &PSExportPreparationKey, preparation, OBJC_ASSOCIATION_RETAIN);
-            self.aSession = session;
-        }
-        if (prepare) {
-            prepare(session);
-        }
-    } success:success failure:failure onFinish:^(AVAssetExportSession *session) {
-        @synchronized (self) {
-            if (self.aSession == session) {
-                self.aSession = nil;
-            }
-        }
+    NSURL *outputURL = session.outputURL;
+    if (!outputURL.isFileURL || session.outputFileType.length == 0) {
+        PSFinishExportOnMainQueue(AVAssetExportSessionStatusFailed, nil, [NSError errorWithDomain:AVFoundationErrorDomain code:PSErrorCodeExportFailed userInfo:@{
+            NSLocalizedDescriptionKey: @"需要指定导出文件 URL 和文件类型",
+            NSLocalizedFailureReasonErrorKey: @"需要指定导出文件 URL 和文件类型",
+        }], completion);
+        return session;
+    }
+    [session exportAsynchronouslyWithCompletionHandler:^{
+        PSFinishSessionExport(session.status, outputURL, session.error, completion);
     }];
-    BOOL cancelled;
-    @synchronized (self) {
-        cancelled = preparation.cancelled;
-        if (preparedSession) {
-            objc_setAssociatedObject(preparedSession, &PSExportPreparationKey, nil, OBJC_ASSOCIATION_RETAIN);
-        }
-    }
-    if (cancelled) {
-        [preparedSession cancelExport];
-    }
+    return session;
 }
 
-- (void)setPSession:(PSAVAssetExportSession *)pSession
+- (PSAVAssetExportSession *)ps_exportSessionWithConfiguration:(void (^)(PSAVAssetExportSession * _Nonnull))configure completion:(PSExportCompletion)completion
 {
-    @synchronized (self) {
-        objc_setAssociatedObject(self, &PSCustomExportSessionKey, pSession, OBJC_ASSOCIATION_RETAIN);
+    PSAVAssetExportSession *session = [PSAVAssetExportSession exportSessionWithAsset:self];
+    if (!session) {
+        PSFinishExportOnMainQueue(AVAssetExportSessionStatusFailed, nil, PSExportCreationError(), completion);
+        return nil;
     }
-}
-
-- (PSAVAssetExportSession *)pSession
-{
-    @synchronized (self) {
-        return (PSAVAssetExportSession *)objc_getAssociatedObject(self, &PSCustomExportSessionKey);
+    if (configure) {
+        configure(session);
     }
-}
-
-- (void)ps_exportWithConfiguration:(void (^)(PSAVAssetExportSession * _Nonnull))prepare success:(void (^)(PSAVAssetExportSession * _Nonnull, NSURL * _Nonnull))success failure:(void (^)(PSAVAssetExportSession * _Nonnull, NSError * _Nonnull))failure
-{
-    __block PSAVAssetExportSession *preparedSession = nil;
-    __block PSExportPreparation *preparation = nil;
-    [PSAVAssetExportSession ps_exportAsset:self configure:^(PSAVAssetExportSession * _Nonnull session) {
-        @synchronized (self) {
-            preparedSession = session;
-            preparation = [PSExportPreparation new];
-            objc_setAssociatedObject(session, &PSExportPreparationKey, preparation, OBJC_ASSOCIATION_RETAIN);
-            self.pSession = session;
-        }
-        if (prepare) {
-            prepare(session);
-        }
-    } success:success failure:failure onFinish:^(PSAVAssetExportSession *session) {
-        @synchronized (self) {
-            if (self.pSession == session) {
-                self.pSession = nil;
-            }
-        }
+    NSURL *outputURL = session.outputURL;
+    [session exportAsynchronouslyWithCompletionHandler:^{
+        PSFinishSessionExport(session.status, outputURL, session.error, completion);
     }];
-    BOOL cancelled;
-    @synchronized (self) {
-        cancelled = preparation.cancelled;
-        if (preparedSession) {
-            objc_setAssociatedObject(preparedSession, &PSExportPreparationKey, nil, OBJC_ASSOCIATION_RETAIN);
-        }
-    }
-    if (cancelled) {
-        [preparedSession cancelExport];
-    }
-}
-
-- (void)ps_cancelExport
-{
-    AVAssetExportSession *systemSession;
-    PSAVAssetExportSession *customSession;
-    @synchronized (self) {
-        systemSession = self.aSession;
-        customSession = self.pSession;
-        self.aSession = nil;
-        self.pSession = nil;
-        PSExportPreparation *systemPreparation = objc_getAssociatedObject(systemSession, &PSExportPreparationKey);
-        PSExportPreparation *customPreparation = objc_getAssociatedObject(customSession, &PSExportPreparationKey);
-        if (systemPreparation) {
-            systemPreparation.cancelled = YES;
-            systemSession = nil;
-        }
-        if (customPreparation) {
-            customPreparation.cancelled = YES;
-            customSession = nil;
-        }
-    }
-    [systemSession cancelExport];
-    [customSession cancelExport];
+    return session;
 }
 
 - (NSDictionary *)ps_defaultVideoInputSettings
@@ -271,92 +265,55 @@ static NSError *PSImageParameterError(void)
 
 @implementation AVAsset (PSAVImageGenerator)
 
-- (AVAssetImageGenerator *)ps_imageGenerator
+- (PSImageGenerationRequest *)ps_generateImagesWithTimes:(NSArray<NSValue *> *)requestedTimes configure:(void (^)(AVAssetImageGenerator * _Nonnull))configure success:(void (^)(AVAssetImageGenerator * _Nonnull, UIImage * _Nonnull))success failure:(void (^)(AVAssetImageGenerator * _Nullable, NSError * _Nonnull))failure
 {
-    @synchronized (self) {
-        PSImageGenerationRequest *request = objc_getAssociatedObject(self, &PSAVAssetImageGeneratorKey);
-        return request.generator;
-    }
-}
-
-- (void)ps_generateImagesWithTimes:(NSArray<NSValue *> *)requestedTimes configure:(void (^)(AVAssetImageGenerator * _Nonnull))prepare success:(void (^)(AVAssetImageGenerator * _Nonnull, UIImage * _Nonnull))success failure:(void (^)(AVAssetImageGenerator * _Nullable, NSError * _Nonnull))failure
-{
+    NSArray<NSValue *> *times = [requestedTimes copy];
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:self];
     PSImageGenerationRequest *request = [PSImageGenerationRequest new];
-    @synchronized (self) {
-        objc_setAssociatedObject(self, &PSAVAssetImageGeneratorKey, request, OBJC_ASSOCIATION_RETAIN);
-    }
-    [AVAssetImageGenerator ps_generateImagesWithAsset:self requestedTimes:requestedTimes configure:^(AVAssetImageGenerator * _Nonnull generator) {
-        @synchronized (self) {
-            request.generator = generator;
-        }
-        if (prepare) {
-            prepare(generator);
-        }
-        BOOL cancelled;
-        @synchronized (self) {
-            cancelled = request.cancelled;
-        }
-        if (cancelled) {
-            [generator cancelAllCGImageGeneration];
-        }
-    } success:success failure:failure onFinish:^(AVAssetImageGenerator *generator) {
-        @synchronized (self) {
-            if (objc_getAssociatedObject(self, &PSAVAssetImageGeneratorKey) == request) {
-                objc_setAssociatedObject(self, &PSAVAssetImageGeneratorKey, nil, OBJC_ASSOCIATION_RETAIN);
-            }
+    if (configure) configure(generator);
+    [request startGenerator:generator times:times result:^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *error, AVAssetImageGeneratorResult result, BOOL finished) {
+        if (finished) [request finishCancelled:NULL];
+        if (image) {
+            if (success) success(imageGenerator, image);
+        } else if (failure && result != AVAssetImageGeneratorCancelled) {
+            failure(imageGenerator, error);
         }
     }];
+    return request;
 }
 
-- (void)ps_cancelImageGeneration
-{
-    AVAssetImageGenerator *generator;
-    @synchronized (self) {
-        PSImageGenerationRequest *request = objc_getAssociatedObject(self, &PSAVAssetImageGeneratorKey);
-        request.cancelled = YES;
-        generator = request.generator;
-    }
-    if ([NSThread isMainThread]) {
-        [generator cancelAllCGImageGeneration];
-    } else {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [generator cancelAllCGImageGeneration];
-        });
-    }
-}
-
-- (dispatch_block_t)ps_coverImageWithCompletion:(void (^)(UIImage *, NSError *))completion
+- (PSImageGenerationRequest *)ps_coverImageWithCompletion:(void (^)(UIImage *, NSError *))completion
 {
     return [self ps_requestImageAtTime:kCMTimeZero useCoverTime:YES maximumSize:CGSizeZero completion:completion];
 }
 
-- (dispatch_block_t)ps_screenshotAtTime:(CMTime)time completion:(void (^)(UIImage *, NSError *))completion
+- (PSImageGenerationRequest *)ps_screenshotAtTime:(CMTime)time completion:(void (^)(UIImage *, NSError *))completion
 {
     return [self ps_requestImageAtTime:time useCoverTime:NO maximumSize:CGSizeZero completion:completion];
 }
 
-- (dispatch_block_t)ps_coverImageWithMaximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
+- (PSImageGenerationRequest *)ps_coverImageWithMaximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
 {
     return [self ps_requestImageAtTime:kCMTimeZero useCoverTime:YES maximumSize:maximumSize completion:completion];
 }
 
-- (dispatch_block_t)ps_screenshotAtTime:(CMTime)time maximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
+- (PSImageGenerationRequest *)ps_screenshotAtTime:(CMTime)time maximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
 {
     return [self ps_requestImageAtTime:time useCoverTime:NO maximumSize:maximumSize completion:completion];
 }
 
-- (dispatch_block_t)ps_requestImageAtTime:(CMTime)time useCoverTime:(BOOL)useCoverTime maximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
+- (PSImageGenerationRequest *)ps_requestImageAtTime:(CMTime)time useCoverTime:(BOOL)useCoverTime maximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
 {
     // Completion doubles as the pending state. All reads and writes are on the main queue.
     __block void (^pendingCompletion)(UIImage *, NSError *) = [completion copy];
     __block AVAssetImageGenerator *generator = nil;
     PSImageGenerationRequest *state = [PSImageGenerationRequest new];
     void (^finish)(UIImage *, NSError *) = ^(UIImage *image, NSError *error) {
-        @synchronized (state) {
-            if (state.cancelled) {
-                image = nil;
-                error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
-            }
+        BOOL cancelled = NO;
+        if (![state finishCancelled:&cancelled]) return;
+        if (cancelled) {
+            image = nil;
+            error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
         }
         void (^callback)(UIImage *, NSError *) = pendingCompletion;
         pendingCompletion = nil;
@@ -378,11 +335,12 @@ static NSError *PSImageParameterError(void)
         generator.requestedTimeToleranceBefore = kCMTimeZero;
         generator.requestedTimeToleranceAfter = kCMTimeZero;
         generator.appliesPreferredTrackTransform = YES;
-        [generator ps_generateImagesAtTimes:@[[NSValue valueWithCMTime:requestedTime]] onResult:^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *error, BOOL finished) {
+        [state startGenerator:generator times:@[[NSValue valueWithCMTime:requestedTime]] result:^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *error, AVAssetImageGeneratorResult result, BOOL finished) {
             finish(image, error);
         }];
     };
 
+    state.cancelHandler = ^{ finish(nil, nil); };
     if (useCoverTime) {
         NSString *durationKey = @"duration";
         [self loadValuesAsynchronouslyForKeys:@[durationKey] completionHandler:^{
@@ -405,37 +363,28 @@ static NSError *PSImageParameterError(void)
         });
     }
 
-    return [^{
-        @synchronized (state) {
-            state.cancelled = YES;
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (pendingCompletion) {
-                [generator cancelAllCGImageGeneration];
-                finish(nil, [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]);
-            }
-        });
-    } copy];
+    return state;
 }
 
-- (dispatch_block_t)ps_thumbnailsInTimeRange:(CMTimeRange)timeRange count:(NSUInteger)count maximumSize:(CGSize)maximumSize completion:(void (^)(NSArray<UIImage *> *, NSError *))completion
+- (PSImageGenerationRequest *)ps_thumbnailsInTimeRange:(CMTimeRange)timeRange count:(NSUInteger)count maximumSize:(CGSize)maximumSize completion:(void (^)(NSArray<UIImage *> *, NSError *))completion
 {
     __block void (^pending)(NSArray<UIImage *> *, NSError *) = [completion copy];
     __block AVAssetImageGenerator *generator = nil;
     PSImageGenerationRequest *state = [PSImageGenerationRequest new];
     NSMutableArray<UIImage *> *images = [NSMutableArray array];
     void (^finish)(NSArray<UIImage *> *, NSError *) = ^(NSArray<UIImage *> *result, NSError *error) {
-        @synchronized (state) {
-            if (state.cancelled) {
-                result = nil;
-                error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
-            }
+        BOOL cancelled = NO;
+        if (![state finishCancelled:&cancelled]) return;
+        if (cancelled) {
+            result = nil;
+            error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
         }
         void (^callback)(NSArray<UIImage *> *, NSError *) = pending;
         pending = nil;
         generator = nil;
         if (callback) callback(result, error);
     };
+    state.cancelHandler = ^{ finish(nil, nil); };
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!pending) return;
         CMTime end = CMTimeRangeGetEnd(timeRange);
@@ -478,7 +427,7 @@ static NSError *PSImageParameterError(void)
                         return;
                     }
                     void (^advance)(void) = weakNext;
-                    [generator ps_generateImagesAtTimes:@[[NSValue valueWithCMTime:time]] onResult:^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *frameError, BOOL finished) {
+                    [state startGenerator:generator times:@[[NSValue valueWithCMTime:time]] result:^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *frameError, AVAssetImageGeneratorResult result, BOOL finished) {
                         if (!pending) return;
                         if (!image || frameError) {
                             [generator cancelAllCGImageGeneration];
@@ -494,17 +443,7 @@ static NSError *PSImageParameterError(void)
             });
         }];
     });
-    return [^{
-        @synchronized (state) {
-            state.cancelled = YES;
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (pending) {
-                [generator cancelAllCGImageGeneration];
-                finish(nil, [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]);
-            }
-        });
-    } copy];
+    return state;
 }
 
 @end

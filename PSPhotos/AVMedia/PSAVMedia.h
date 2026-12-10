@@ -13,23 +13,23 @@
 
 #import <PSPhotos/AVAsset+PSExtends.h>
 #import <PSPhotos/AVAsset+PSExport.h>
+#import <PSPhotos/AVAssetImageGenerator+PSExtends.h>
 #import <PSPhotos/AVPlayer+PSExtends.h>
 #import <PSPhotos/AVAudioSession+PSExtends.h>
 #import <PSPhotos/AVAssetExportSession+PSExtends.h>
 #import <PSPhotos/PSAVAssetExportSession+PSExtends.h>
 #import <PSPhotos/MPNowPlayingInfoCenter+PSExtends.h>
-#import <PSPhotos/AVAssetImageGenerator+PSExtends.h>
 
 #else
 
 #import "AVAsset+PSExtends.h"
 #import "AVAsset+PSExport.h"
+#import "AVAssetImageGenerator+PSExtends.h"
 #import "AVPlayer+PSExtends.h"
 #import "AVAudioSession+PSExtends.h"
 #import "AVAssetExportSession+PSExtends.h"
 #import "PSAVAssetExportSession+PSExtends.h"
 #import "MPNowPlayingInfoCenter+PSExtends.h"
-#import "AVAssetImageGenerator+PSExtends.h"
 
 #endif
 

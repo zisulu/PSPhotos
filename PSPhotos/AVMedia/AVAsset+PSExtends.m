@@ -8,7 +8,7 @@
 
 #import "AVAsset+PSExtends.h"
 #import "PSDefines.h"
-#import <UIKit/UIKit.h>
+#import <math.h>
 #import <objc/runtime.h>
 
 /// Dummy class for category

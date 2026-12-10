@@ -8,10 +8,6 @@
 
 #import "PhotosService.h"
 #import "PSDefines.h"
-#import "PSPhotosDefines.h"
-#import "PHAsset+PSExtends.h"
-#import "PHAssetCollection+PSExtends.h"
-#import "AVAssetExportSession+PSExtends.h"
 
 NSString *const PSErrorDomain = @"PSErrorDomain";
 NSString *const PSBundleNameKey = @"CFBundleName";

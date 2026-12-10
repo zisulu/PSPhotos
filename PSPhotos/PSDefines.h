@@ -9,6 +9,8 @@
 #ifndef PSDefines_h
 #define PSDefines_h
 
+#import <Foundation/Foundation.h>
+
 typedef NS_ENUM(NSUInteger, PSErrorCode) {
     PSErrorCodeInvalid = 0,
     PSErrorCodeSyncFailed,          /// iCloud同步失败

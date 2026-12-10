@@ -4,6 +4,7 @@
 #import <fcntl.h>
 #import <stdio.h>
 #import <stdlib.h>
+#import <string.h>
 #import <unistd.h>
 
 NSErrorDomain const PSAssetResourceExportErrorDomain = @"PSAssetResourceExportErrorDomain";
@@ -171,14 +172,14 @@ NSString * const PSAssetResourceExportCleanupErrorKey = @"PSAssetResourceExportC
     result.resourceType = resource.type;
     result.contentTypeIdentifier = identifier ?: @"";
     [self.results addObject:result];
-    NSUInteger index = self.index;
+    __block BOOL reading = YES;
     __block BOOL requestCompleted = NO;
     self.startingRequest = YES;
     PHAssetResourceRequestOptions *options = [PHAssetResourceRequestOptions new];
     options.networkAccessAllowed = self.networkAccessAllowed;
     options.progressHandler = ^(double progress) {
         dispatch_async(self.queue, ^{
-            if (self.finished || self.index != index || !self.progressHandler) return;
+            if (self.finished || !reading || !self.progressHandler) return;
             PSAssetResourceExportProgressHandler handler = self.progressHandler;
             dispatch_async(dispatch_get_main_queue(), ^{ handler(resource.type, progress); });
         });
@@ -198,7 +199,7 @@ NSString * const PSAssetResourceExportCleanupErrorKey = @"PSAssetResourceExportC
     }
     PHAssetResourceDataRequestID requestID = [self.manager requestDataForAssetResource:resource options:options dataReceivedHandler:^(NSData *data) {
         dispatch_sync(self.queue, ^{
-            if (self.finished || self.pendingCompletion || self.index != index) return;
+            if (self.finished || !reading) return;
             const uint8_t *bytes = data.bytes;
             NSUInteger remaining = data.length;
             while (remaining) {
@@ -218,7 +219,8 @@ NSString * const PSAssetResourceExportCleanupErrorKey = @"PSAssetResourceExportC
     } completionHandler:^(NSError *error) {
         dispatch_async(self.queue, ^{
             requestCompleted = YES;
-            if (self.finished || self.pendingCompletion || self.index != index) return;
+            if (self.finished || !reading) return;
+            reading = NO;
             if (self.startingRequest) {
                 self.pendingCompletion = YES;
                 self.pendingCompletionError = error;

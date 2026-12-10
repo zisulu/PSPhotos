@@ -15,11 +15,62 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
     return options;
 }
 
+static PHAssetResource *PSDemoVideoResource(PHAsset *asset)
+{
+    PHAssetResource *fullSizeVideo = nil;
+    for (PHAssetResource *resource in [PHAssetResource assetResourcesForAsset:asset]) {
+        if (resource.type == PHAssetResourceTypeVideo) return resource;
+        if (resource.type == PHAssetResourceTypeFullSizeVideo && !fullSizeVideo) fullSizeVideo = resource;
+    }
+    return fullSizeVideo;
+}
+
+static NSString *PSDemoResourceFilename(PHAssetResource *resource)
+{
+    if (!resource) return nil;
+    if (@available(iOS 27.0, *)) {
+        return resource.filename;
+    }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    return resource.originalFilename;
+#pragma clang diagnostic pop
+}
+
+// Request ownership and state are confined to the main thread.
+@interface PSDemoImageRequest : NSObject
+@property (nonatomic, assign) PHImageRequestID requestID;
+- (void)cancel;
+- (void)finish;
+@end
+
+@implementation PSDemoImageRequest
+- (instancetype)init
+{
+    self = [super init];
+    if (self) _requestID = PHInvalidImageRequestID;
+    return self;
+}
+- (void)cancel
+{
+    PHImageRequestID requestID = self.requestID;
+    self.requestID = PHInvalidImageRequestID;
+    if (requestID != PHInvalidImageRequestID) [[PHImageManager defaultManager] cancelImageRequest:requestID];
+}
+- (void)finish
+{
+    self.requestID = PHInvalidImageRequestID;
+}
+- (void)dealloc
+{
+    [self cancel];
+}
+@end
+
 @interface PSDemoAssetCell : UICollectionViewCell
 @property (nonatomic, strong) UIImageView *imageView;
 @property (nonatomic, copy) NSString *representedIdentifier;
-@property (nonatomic, assign) PHImageRequestID requestID;
-@property (nonatomic, assign) NSUInteger generation;
+@property (nonatomic, strong) PSDemoImageRequest *request;
 - (void)cancelRequest;
 @end
 
@@ -28,7 +79,6 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 {
     self = [super initWithFrame:frame];
     if (self) {
-        _requestID = PHInvalidImageRequestID;
         _imageView = [[UIImageView alloc] initWithFrame:self.contentView.bounds];
         _imageView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         _imageView.contentMode = UIViewContentModeScaleAspectFill;
@@ -42,18 +92,19 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 }
 - (void)cancelRequest
 {
-    self.generation++;
+    [self.request cancel];
+    self.request = nil;
     self.representedIdentifier = nil;
-    if (self.requestID != PHInvalidImageRequestID) {
-        [[PHImageManager defaultManager] cancelImageRequest:self.requestID];
-        self.requestID = PHInvalidImageRequestID;
-    }
 }
 - (void)prepareForReuse
 {
     [super prepareForReuse];
     [self cancelRequest];
     self.imageView.image = [UIImage systemImageNamed:@"photo"];
+}
+- (void)dealloc
+{
+    [_request cancel];
 }
 @end
 
@@ -72,7 +123,8 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 @property (nonatomic, strong) UIButton *actionButton;
 @property (nonatomic, copy) NSArray<PHAssetCollection *> *albums;
 @property (nonatomic, copy) NSArray<NSNumber *> *albumCounts;
-@property (nonatomic, assign) NSUInteger refreshGeneration;
+@property (nonatomic, assign) BOOL refreshing;
+@property (nonatomic, assign) BOOL refreshPending;
 @end
 
 @implementation PSAlbumDemoViewController
@@ -133,7 +185,6 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 }
 - (void)refresh
 {
-    NSUInteger generation = ++self.refreshGeneration;
     PHAuthorizationStatus status = [PhotosService ps_albumAuthorizationStatus];
     BOOL allowed = status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited;
     self.filter.enabled = allowed;
@@ -155,7 +206,9 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
     self.albums = @[];
     self.albumCounts = @[];
     [self.tableView reloadData];
+    if (self.refreshing) { self.refreshPending = YES; return; }
     if (!allowed) return;
+    self.refreshing = YES;
     PSMediaType type = [self selectedType];
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -169,7 +222,9 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) self = weakSelf;
-            if (!self || self.refreshGeneration != generation) return;
+            if (!self) return;
+            self.refreshing = NO;
+            if (self.refreshPending) { self.refreshPending = NO; [self refresh]; return; }
             PHAuthorizationStatus currentStatus = [PhotosService ps_albumAuthorizationStatus];
             if (currentStatus != status) { [self refresh]; return; }
             self.albums = albums;
@@ -218,7 +273,8 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 @property (nonatomic, strong) PHAssetCollection *album;
 @property (nonatomic, assign) PSMediaType type;
 @property (nonatomic, strong) PHFetchResult<PHAsset *> *assets;
-@property (nonatomic, assign) NSUInteger refreshGeneration;
+@property (nonatomic, assign) BOOL refreshing;
+@property (nonatomic, assign) BOOL refreshPending;
 @end
 
 @implementation PSDemoAssetsController
@@ -262,11 +318,12 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 }
 - (void)refresh
 {
-    NSUInteger generation = ++self.refreshGeneration;
     PHAuthorizationStatus status = [PhotosService ps_albumAuthorizationStatus];
     self.assets = nil;
     [self.collectionView reloadData];
+    if (self.refreshing) { self.refreshPending = YES; return; }
     if (status != PHAuthorizationStatusAuthorized && status != PHAuthorizationStatusLimited) return;
+    self.refreshing = YES;
     PHAssetCollection *album = self.album;
     PSMediaType type = self.type;
     __weak typeof(self) weakSelf = self;
@@ -274,7 +331,9 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
         PHFetchResult<PHAsset *> *assets = [PHAsset fetchAssetsInAssetCollection:album options:PSDemoFetchOptions(type)];
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) self = weakSelf;
-            if (!self || self.refreshGeneration != generation) return;
+            if (!self) return;
+            self.refreshing = NO;
+            if (self.refreshPending) { self.refreshPending = NO; [self refresh]; return; }
             if ([PhotosService ps_albumAuthorizationStatus] != status) { [self refresh]; return; }
             self.assets = assets;
             [self.collectionView reloadData];
@@ -295,18 +354,24 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
     PHAsset *asset = self.assets[indexPath.item];
     NSString *identifier = asset.localIdentifier;
     cell.representedIdentifier = identifier;
-    NSUInteger generation = cell.generation;
+    PSDemoImageRequest *request = [PSDemoImageRequest new];
+    cell.request = request;
     CGSize points = [self collectionView:collectionView layout:collectionView.collectionViewLayout sizeForItemAtIndexPath:indexPath];
     CGFloat scale = cell.traitCollection.displayScale;
     CGSize pixels = CGSizeMake(ceil(points.width * scale), ceil(points.height * scale));
     __weak PSDemoAssetCell *weakCell = cell;
-    cell.requestID = [asset ps_requestImageWithOptions:^(PHImageRequestOptions *options) {
-        options.resizeMode = PHImageRequestOptionsResizeModeFast;
-        options.networkAccessAllowed = YES;
-    } targetSize:pixels contentMode:PHImageContentModeAspectFill resultHandler:^(UIImage *image, NSDictionary *info) {
+    PHImageRequestOptions *options = [PHImageRequestOptions new];
+    options.resizeMode = PHImageRequestOptionsResizeModeFast;
+    options.networkAccessAllowed = YES;
+    request.requestID = [[PHImageManager defaultManager] requestImageForAsset:asset targetSize:pixels contentMode:PHImageContentModeAspectFill options:options resultHandler:^(UIImage *image, NSDictionary *info) {
         dispatch_async(dispatch_get_main_queue(), ^{
             PSDemoAssetCell *current = weakCell;
-            if (current.generation == generation && [current.representedIdentifier isEqualToString:identifier] && image && ![PHAsset ps_isCancelled:info]) current.imageView.image = image;
+            if (current.request != request) return;
+            if ([current.representedIdentifier isEqualToString:identifier] && image && ![PHAsset ps_isCancelled:info] && ![PHAsset ps_error:info]) current.imageView.image = image;
+            if (![PHAsset ps_isDegraded:info] || [PHAsset ps_isCancelled:info] || [PHAsset ps_error:info]) {
+                [request finish];
+                current.request = nil;
+            }
         });
     }];
     return cell;
@@ -326,13 +391,13 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 @property (nonatomic, strong) UIImageView *imageView;
 @property (nonatomic, strong) PHLivePhotoView *livePhotoView;
 @property (nonatomic, strong) UILabel *availabilityLabel;
+@property (nonatomic, strong) UIButton *availabilityButton;
 @property (nonatomic, strong) UILabel *progressLabel;
 @property (nonatomic, strong) UIProgressView *progressView;
 @property (nonatomic, strong) UIButton *loadButton;
 @property (nonatomic, strong) UIButton *cancelButton;
-@property (nonatomic, assign) PHImageRequestID requestID;
 @property (nonatomic, assign) PHAssetResourceDataRequestID availabilityID;
-@property (nonatomic, assign) NSUInteger generation;
+@property (nonatomic, strong) PSDemoImageRequest *request;
 @property (nonatomic, assign) BOOL loading;
 @property (nonatomic, strong) UIButton *exportButton;
 @property (nonatomic, strong) UIButton *cancelExportButton;
@@ -345,10 +410,14 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 @end
 
 @implementation PSDemoDetailController
+- (void)dealloc
+{
+    [_request cancel];
+}
 - (instancetype)initWithAsset:(PHAsset *)asset
 {
     self = [super initWithNibName:nil bundle:nil];
-    if (self) { _asset = asset; _requestID = PHInvalidImageRequestID; _availabilityID = PHInvalidAssetResourceDataRequestID; _exportDirectories = [NSMutableArray array]; }
+    if (self) { _asset = asset; _availabilityID = PHInvalidAssetResourceDataRequestID; _exportDirectories = [NSMutableArray array]; }
     return self;
 }
 - (void)viewDidLoad
@@ -376,12 +445,16 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
     ]];
     UILabel *metadata = [UILabel new];
     metadata.numberOfLines = 0;
-    metadata.text = [NSString stringWithFormat:@"类型：%@\nUTI：%@\n文件名：%@", self.asset.ps_isVideo ? @"视频" : @"图片", self.asset.ps_UTIString ?: @"未知", self.asset.ps_fileName ?: @"未知"];
+    metadata.text = [NSString stringWithFormat:@"类型：%@", self.asset.ps_isVideo ? @"视频" : @"图片"];
     [stack addArrangedSubview:metadata];
     self.availabilityLabel = [UILabel new];
     self.availabilityLabel.numberOfLines = 0;
-    self.availabilityLabel.text = @"本地可用性：正在检查";
+    self.availabilityLabel.text = @"本地可用性：未检查";
     [stack addArrangedSubview:self.availabilityLabel];
+    self.availabilityButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.availabilityButton setTitle:@"检查本地可用性" forState:UIControlStateNormal];
+    [self.availabilityButton addTarget:self action:@selector(checkLocalAvailability) forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:self.availabilityButton];
     BOOL live = (self.asset.mediaSubtypes & PHAssetMediaSubtypePhotoLive) != 0;
     if (live) {
         self.livePhotoView = [PHLivePhotoView new];
@@ -431,20 +504,28 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
         self.exportLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         [stack addArrangedSubview:self.exportLabel];
     }
+}
+- (void)checkLocalAvailability
+{
+    if (self.availabilityID != PHInvalidAssetResourceDataRequestID) return;
+    self.availabilityButton.enabled = NO;
+    self.availabilityLabel.text = @"本地可用性：正在检查当前版本";
     __weak typeof(self) weakSelf = self;
     self.availabilityID = [self.asset ps_requestLocalAvailabilityWithCompletion:^(PSAssetLocalAvailability availability, NSError *error) {
         typeof(self) self = weakSelf;
-        if (!self) return;
+        if (!self || self.leaving) return;
         self.availabilityID = PHInvalidAssetResourceDataRequestID;
+        self.availabilityButton.enabled = YES;
         NSArray *labels = @[@"主资源可完整读取", @"主资源需要网络", @"检查失败", @"已取消"];
         NSString *label = availability >= 0 && (NSUInteger)availability < labels.count ? labels[availability] : @"未知";
-        self.availabilityLabel.text = [NSString stringWithFormat:@"本地可用性：%@%@", label, error && availability == PSAssetLocalAvailabilityFailed ? [NSString stringWithFormat:@"（%@）", error.localizedDescription] : @""];
+        self.availabilityLabel.text = [NSString stringWithFormat:@"本地可用性：%@%@\n优先检查当前版本，不代表原始资源可离线导出。", label, error && availability == PSAssetLocalAvailabilityFailed ? [NSString stringWithFormat:@"（%@）", error.localizedDescription] : @""];
     }];
 }
 - (void)startLoading
 {
     [self cancelLoading];
-    NSUInteger generation = ++self.generation;
+    PSDemoImageRequest *request = [PSDemoImageRequest new];
+    self.request = request;
     self.loading = YES;
     self.loadButton.enabled = NO;
     self.cancelButton.enabled = YES;
@@ -454,16 +535,20 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
     void (^progress)(double, NSError *, BOOL *, NSDictionary *) = ^(double value, __unused NSError *error, __unused BOOL *stop, __unused NSDictionary *info) {
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) self = weakSelf;
-            if (!self || self.generation != generation || !self.loading) return;
+            if (!self || self.request != request || !self.loading) return;
             self.progressView.progress = value;
             self.progressLabel.text = [NSString stringWithFormat:@"加载进度：%.0f%%", value * 100];
         });
     };
     if (self.asset.ps_isVideo) {
-        self.requestID = [self.asset ps_requestPlayerItemWithProgressHandler:progress resultHandler:^(AVPlayerItem *item, NSDictionary *info) {
+        PHVideoRequestOptions *options = [PHVideoRequestOptions new];
+        options.networkAccessAllowed = YES;
+        options.deliveryMode = PHVideoRequestOptionsDeliveryModeHighQualityFormat;
+        options.progressHandler = progress;
+        request.requestID = [[PHImageManager defaultManager] requestPlayerItemForVideo:self.asset options:options resultHandler:^(AVPlayerItem *item, NSDictionary *info) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 typeof(self) self = weakSelf;
-                if (!self || self.generation != generation || !self.loading) return;
+                if (!self || self.request != request || !self.loading) return;
                 [self finishLoading:info success:item != nil];
                 if (item && ![PHAsset ps_isCancelled:info] && ![PHAsset ps_error:info]) {
                     AVPlayerViewController *player = [AVPlayerViewController new];
@@ -476,14 +561,14 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
         CGSize points = self.livePhotoView.bounds.size;
         CGFloat scale = self.view.traitCollection.displayScale;
         CGSize pixels = CGSizeMake(ceil(points.width * scale), ceil(points.height * scale));
-        self.requestID = [self.asset ps_requestLivePhotoWithOptions:^(PHLivePhotoRequestOptions *options) {
-            options.networkAccessAllowed = YES;
-            options.progressHandler = progress;
-        } targetSize:pixels contentMode:PHImageContentModeAspectFit resultHandler:^(PHLivePhoto *livePhoto, NSDictionary *info) {
+        PHLivePhotoRequestOptions *options = [PHLivePhotoRequestOptions new];
+        options.networkAccessAllowed = YES;
+        options.progressHandler = progress;
+        request.requestID = [[PHImageManager defaultManager] requestLivePhotoForAsset:self.asset targetSize:pixels contentMode:PHImageContentModeAspectFit options:options resultHandler:^(PHLivePhoto *livePhoto, NSDictionary *info) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 typeof(self) self = weakSelf;
-                if (!self || self.generation != generation || !self.loading) return;
-                if (livePhoto) self.livePhotoView.livePhoto = livePhoto;
+                if (!self || self.request != request || !self.loading) return;
+                if (livePhoto && ![PHAsset ps_isCancelled:info] && ![PHAsset ps_error:info]) self.livePhotoView.livePhoto = livePhoto;
                 if (![PHAsset ps_isDegraded:info] || [PHAsset ps_isCancelled:info] || [PHAsset ps_error:info]) {
                     [self finishLoading:info success:livePhoto != nil];
                 }
@@ -493,16 +578,16 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
         CGSize points = self.view.bounds.size;
         CGFloat scale = self.view.traitCollection.displayScale;
         CGSize pixels = CGSizeMake(ceil(points.width * scale), ceil(points.height * scale));
-        self.requestID = [self.asset ps_requestImageWithOptions:^(PHImageRequestOptions *options) {
-            options.networkAccessAllowed = YES;
-            options.resizeMode = PHImageRequestOptionsResizeModeFast;
-            options.progressHandler = progress;
-        } targetSize:pixels contentMode:PHImageContentModeAspectFit resultHandler:^(UIImage *image, NSDictionary *info) {
+        PHImageRequestOptions *options = [PHImageRequestOptions new];
+        options.networkAccessAllowed = YES;
+        options.resizeMode = PHImageRequestOptionsResizeModeFast;
+        options.progressHandler = progress;
+        request.requestID = [[PHImageManager defaultManager] requestImageForAsset:self.asset targetSize:pixels contentMode:PHImageContentModeAspectFit options:options resultHandler:^(UIImage *image, NSDictionary *info) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 typeof(self) self = weakSelf;
-                if (!self || self.generation != generation || !self.loading) return;
-                if (image) self.imageView.image = image;
-                if (![PHAsset ps_isDegraded:info]) [self finishLoading:info success:image != nil];
+                if (!self || self.request != request || !self.loading) return;
+                if (image && ![PHAsset ps_isCancelled:info] && ![PHAsset ps_error:info]) self.imageView.image = image;
+                if (![PHAsset ps_isDegraded:info] || [PHAsset ps_isCancelled:info] || [PHAsset ps_error:info]) [self finishLoading:info success:image != nil];
             });
         }];
     }
@@ -530,7 +615,7 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
     __weak typeof(self) weakSelf = self;
     PSAssetResourceExportProgressHandler progress = ^(PHAssetResourceType type, double value) {
         typeof(self) self = weakSelf;
-        if (!self || self.leaving) return;
+        if (!self || self.leaving || ![self.activeExportDirectory isEqual:directory]) return;
         self.exportProgressView.progress = value;
         NSString *resource = type == PHAssetResourceTypePhoto ? @"照片" : (type == PHAssetResourceTypePairedVideo ? @"配对视频" : @"视频");
         self.exportLabel.text = [NSString stringWithFormat:@"%@网络进度：%.0f%%", resource, value * 100];
@@ -561,7 +646,7 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
         self.exportTask = [PSAssetResourceExportTask exportOriginalLivePhotoForAsset:self.asset toDirectoryURL:[directory URLByAppendingPathComponent:@"LivePhoto" isDirectory:YES] networkAccessAllowed:YES progressHandler:progress completion:completion];
     } else {
         NSString *name = @"original-video";
-        NSString *extension = self.asset.ps_fileName.pathExtension;
+        NSString *extension = [PSDemoResourceFilename(PSDemoVideoResource(self.asset)) pathExtension];
         if (extension.length) name = [name stringByAppendingPathExtension:extension];
         self.exportTask = [PSAssetResourceExportTask exportOriginalVideoForAsset:self.asset toURL:[directory URLByAppendingPathComponent:name] networkAccessAllowed:YES progressHandler:progress completion:completion];
     }
@@ -576,7 +661,8 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 - (void)finishLoading:(NSDictionary *)info success:(BOOL)success
 {
     self.loading = NO;
-    self.requestID = PHInvalidImageRequestID;
+    [self.request finish];
+    self.request = nil;
     self.loadButton.enabled = YES;
     self.cancelButton.enabled = NO;
     NSError *error = [PHAsset ps_error:info];
@@ -587,9 +673,8 @@ static PHFetchOptions *PSDemoFetchOptions(PSMediaType type)
 }
 - (void)cancelLoading
 {
-    self.generation++;
-    if (self.requestID != PHInvalidImageRequestID) [[PHImageManager defaultManager] cancelImageRequest:self.requestID];
-    self.requestID = PHInvalidImageRequestID;
+    [self.request cancel];
+    self.request = nil;
     if (self.loading) self.progressLabel.text = @"已取消";
     self.loading = NO;
     self.loadButton.enabled = YES;

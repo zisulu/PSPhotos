@@ -187,12 +187,12 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
  * This method starts an asynchronous export operation and returns immediately. status signals the terminal
  * state of the export session, and if a failure occurs, error describes the problem.
  *
- * Configure the session before starting each export. Each invocation snapshots its configuration.
- * Configuration writes and the start call must be coordinated by the caller.
- * Starting again cancels any active export before starting the next one. Use an unused output URL.
+ * Configure this single-use session before starting the export, and do not modify its configuration
+ * until completion. The caller must coordinate configuration writes with the start call.
+ * A second start raises NSInternalInconsistencyException and does not affect the first export.
  * The completion handler runs once on the session's serial export queue, including for preparation
  * failures and cancellation. Progress and pixel-buffer callbacks also run on this queue.
- * The terminal status, error, and progress remain available until the next export starts.
+ * The terminal status, error, and progress remain available after completion.
  *
  * @param handler A block that is invoked when writing is complete or in the event of writing failure.
  */
@@ -201,7 +201,8 @@ typedef CVPixelBufferRef _Nonnull (^PSAVExportSessionPixelBufferHandler)(PSAVAss
 /**
  * Cancels the execution of an export session.
  *
- * Cancellation is queued and applies to the export active when the request is processed.
+ * Cancellation is requested immediately and processed on the serial export queue. If a sample read
+ * blocks, cancellation and completion must wait for that read to return.
  * Calling this method without an active export has no effect.
  */
 - (void)cancelExport;

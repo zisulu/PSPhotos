@@ -34,11 +34,14 @@ typedef NS_ENUM(NSInteger, PSAssetLocalAvailability) {
 /// 是否是视频
 - (BOOL)ps_isVideo;
 
-/// UTI
+/// UTI。调用时会按需同步读取系统 PHAssetResource，可能带来主线程性能影响。
 - (nullable NSString *)ps_UTIString;
 
-/// 主媒体资源的文件名。无主媒体资源或文件名时返回 nil。
+/// 主媒体资源的文件名。调用时会按需同步读取系统 PHAssetResource，可能带来主线程性能影响。
 - (nullable NSString *)ps_fileName;
+
+/// 按资源类型返回该资源；资源不存在时返回 nil。调用时会按需同步读取系统 PHAssetResource，可能带来主线程性能影响。
+- (nullable PHAssetResource *)ps_resourceWithType:(PHAssetResourceType)type;
 
 /// 异步探测当前主媒体资源能否完整地从本地读取，不访问网络。Live Photo 仅探测静态图。
 /// 在主队列回调一次。系统请求返回的 error 原样传递。
@@ -80,31 +83,9 @@ typedef NS_ENUM(NSInteger, PSAssetLocalAvailability) {
 /// 是否是 iCloud 同步错误
 + (BOOL)ps_isiCloudSyncError:(nullable NSError *)error;
 
-/// 通用获取 UIImage 的方法，可自定义 PHImageRequestOptions。结果可能回调多次。
-- (PHImageRequestID)ps_requestImageWithOptions:(void (^_Nullable)(PHImageRequestOptions *options))optionsHandler
-                                    targetSize:(CGSize)targetSize
-                                   contentMode:(PHImageContentMode)contentMode
-                                  resultHandler:(void (^)(UIImage *_Nullable resultImage, NSDictionary *_Nullable info))completion;
-
-/// 请求 Live Photo，targetSize 以像素传给 Photos，也可使用 PHImageManagerMaximumSize。
-/// optionsHandler 可配置网络访问和进度；进度回调由 Photos 调用，stop 仅在回调期间有效。
-/// 结果和 info 由 Photos 原样交付，可能在方法返回前同步回调，也可能多次回调低清和最终结果；不保证结果回调队列。
-/// 使用 PHImageManager.defaultManager 的 cancelImageRequest: 和返回的请求 ID 取消。
-- (PHImageRequestID)ps_requestLivePhotoWithOptions:(void (^_Nullable)(PHLivePhotoRequestOptions *options))optionsHandler
-                                        targetSize:(CGSize)targetSize
-                                       contentMode:(PHImageContentMode)contentMode
-                                     resultHandler:(void (^)(PHLivePhoto *_Nullable livePhoto, NSDictionary *_Nullable info))completion;
-
 /// 通用获取 imageData 的方法，可自定义 PHImageRequestOptions。结果可能回调多次。
 - (PHImageRequestID)ps_requestImageDataWithOptions:(void (^_Nullable)(PHImageRequestOptions *options))optionsHandler
                                       resultHandler:(void(^)(NSData *_Nullable imageData, NSString *_Nullable dataUTI, UIImageOrientation orientation, NSDictionary *_Nullable info))completion;
-
-/**
- 获取视频，可能会请求网络。进度回调在 Photos 的串行队列执行，stop 仅在回调期间有效。
- */
-- (PHImageRequestID)ps_requestPlayerItemWithProgressHandler:(nullable PHAssetVideoProgressHandler)progressHandler resultHandler:(void (^)(AVPlayerItem * __nullable playerItem, NSDictionary *__nullable info))completion;
-/// 进度回调与 ps_requestPlayerItemWithProgressHandler:resultHandler: 使用相同的队列和 stop 契约。
-- (PHImageRequestID)ps_requestVideoAssetWithProgressHandler:(nullable PHAssetVideoProgressHandler)progressHandler resultHandler:(void (^)(AVAsset *__nullable asset, AVAudioMix *__nullable audioMix, NSDictionary *__nullable info))completion;
 
 @end
 
