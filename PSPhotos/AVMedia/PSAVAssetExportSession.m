@@ -389,7 +389,10 @@ static NSError *PSExportError(NSString *message)
     } else if (!settings || compression) {
         trackFrameRate = videoTrack.nominalFrameRate;
     }
-    composition.frameDuration = CMTimeMake(1, isfinite(trackFrameRate) && trackFrameRate >= 1 && trackFrameRate < INT32_MAX ? (int32_t)trackFrameRate : 30);
+    if (!isfinite(trackFrameRate) || trackFrameRate < 1 || trackFrameRate >= INT32_MAX) {
+        trackFrameRate = 30;
+    }
+    composition.frameDuration = CMTimeMakeWithSeconds(1.0 / trackFrameRate, 600000);
     CGSize targetSize = CGSizeMake([settings[AVVideoWidthKey] floatValue], [settings[AVVideoHeightKey] floatValue]);
     CGSize naturalSize = videoTrack.naturalSize;
     CGAffineTransform transform = videoTrack.preferredTransform;
@@ -422,8 +425,9 @@ static NSError *PSExportError(NSString *message)
         CGFloat ratio = MIN(xRatio, yRatio);
         CGFloat x = (targetSize.width - naturalSize.width * ratio) / 2;
         CGFloat y = (targetSize.height - naturalSize.height * ratio) / 2;
-        CGAffineTransform matrix = CGAffineTransformMakeTranslation(x / xRatio, y / yRatio);
-        transform = CGAffineTransformConcat(transform, CGAffineTransformScale(matrix, ratio / xRatio, ratio / yRatio));
+        composition.renderSize = targetSize;
+        CGAffineTransform matrix = CGAffineTransformMake(ratio, 0, 0, ratio, x, y);
+        transform = CGAffineTransformConcat(transform, matrix);
     }
 
     AVMutableVideoCompositionInstruction *instruction = [AVMutableVideoCompositionInstruction videoCompositionInstruction];

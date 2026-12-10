@@ -117,9 +117,84 @@ The custom form has the same completion and cancellation contract:
 [asset ps_cancelCustomExport];
 ```
 
+### 视频转码、压缩和水印配置
+
+选择原文件且无需修改格式或编辑时，直接使用可访问的源文件，或使用上文的 Photos 原始资源导出接口。源文件 URL 的有效期由提供者决定，不能保证 Photos 返回的 URL 永久可用。容器需要改变但编码兼容时，可尝试系统 `AVAssetExportPresetPassthrough`。需要转换编码时，`AVAssetExportPresetHighestQuality` 不保证指定输出编码；上传要求 H.264 时须检查导出视频轨道的实际编码。
+
+下面的配置用于自定义 H.264 导出。高质量配置适用于兼容转码和水印；压缩配置一次计算、一次导出，最长边不超过 960，帧率最高 30。压缩配置自动读取本地文件大小，并根据是否存在音轨和默认音频设置计算预算；无法读取文件大小时按轨道信息估算。如果使用自定义音频设置，实际音频码率可能与预算不同。先加载素材的轨道与时长，配置方法可能因轨道信息无效而返回 `nil`，调用方应处理该情况，不能将 `nil` 当作可用的编码配置。
+
+```objc
+// asset 为已加载轨道与时长的 AVURLAsset；outputURL 是不存在的本地文件。
+BOOL compress = NO; // 用户选择压缩时设为 YES
+BOOL hasAudio = [asset tracksWithMediaType:AVMediaTypeAudio].count > 0;
+NSDictionary *videoSettings = compress
+    ? [asset ps_defaultVideoCompressSettings:1.0] // 可传业务配置的压缩系数
+    : [asset ps_defaultVideoSettings];
+if (!videoSettings) {
+    // 报告素材的轨道信息不可用。
+    return;
+}
+
+[asset ps_exportSessionWithConfiguration:^(PSAVAssetExportSession *session) {
+    session.outputURL = outputURL;
+    session.outputFileType = AVFileTypeMPEG4;
+    session.shouldOptimizeForNetworkUse = YES;
+    session.videoSettings = videoSettings;
+    session.videoInputSettings = [asset ps_defaultVideoInputSettings];
+    if (hasAudio) session.audioSettings = [asset ps_defaultAudioSettings];
+    // 有水印时设置 session.videoComposition；尺寸须与 videoSettings 一致。
+} completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
+    if (status == AVAssetExportSessionStatusCompleted) {
+        // 使用 url；文件大小判断属于调用方业务，不影响导出成功状态。
+    } else if (status == AVAssetExportSessionStatusFailed) {
+        // 根据业务决定是否尝试系统导出或 LowQuality 兜底。
+    }
+}];
+```
+
+压缩系数必须为有限正数，`1.0` 使用默认码率预算，较小的值降低码率，但受最低码率限制。压缩目标码率包含音频和封装余量，但编码器输出和容器开销不可精确预测，输出仍可能大于源文件；导出成功时正常返回，不自动重试或删除。原视频展示大小应继续取源文件大小，兼容转码后变大的处理交由业务层决定。不要使用压缩配置进行原视频兼容转码或高质量水印。
+
+`ps_defaultVideoSettings` 现在返回高质量 H.264 配置，返回值可为 `nil`，使用前须检查；它与旧版默认配置的尺寸、码率和画质策略不同。公开的 `ps_videoCompressSettings:averageBitRate:normalFrameRate:` 已移除：常规压缩可改用 `ps_defaultVideoCompressSettings:`，需要指定尺寸、码率或帧率时，自行构造符合 AVFoundation 要求的 `session.videoSettings` 字典，例如设置 `AVVideoCodecKey`、`AVVideoWidthKey`、`AVVideoHeightKey` 和 `AVVideoCompressionPropertiesKey`，并按需配置码率与帧率；尺寸、编码参数及 composition 画布必须相互兼容。
+
+有音轨且需要默认 AAC 转码时，显式设置 `session.audioSettings = [asset ps_defaultAudioSettings]`；默认配置为 AAC、双声道、44.1 kHz、128 kbps。需要其他音频格式或参数时自行提供字典，`nil` 不等同于默认 AAC 配置。`ps_defaultVideoInputSettings` 指定 32 位 BGRA 像素格式，像素处理回调应按实际格式和行字节数访问缓冲区；自定义输入格式时，处理代码和输出缓冲区必须与之匹配。BGRA 可能增加内存和转换开销，也不保证保留 HDR。
+
+水印需要重新编码，不可能保证逐像素无损；高质量配置不主动缩小视频或限制标称帧率，但画质、色彩和文件大小仍取决于素材与编码器。创建 `AVVideoCompositionCoreAnimationTool` 时，使用 composition 的 `renderSize` 作为视频画布，以视频像素坐标确定水印位置和尺寸；`UIImage.size` 是点，需结合 `image.scale` 或 `CGImage` 像素尺寸确定目标大小。调用方提供的 composition 必须自行处理源视频旋转、帧时长和画布尺寸。HDR、广色域和可变帧率视频应单独验证，自定义 H.264/BGRA 路径不保证保留 HDR 或逐帧时间戳。
+
+例如，对已加载、含视频轨道的 `asset` 和具有 `CGImage` 的 `watermark`，可先创建以下 composition，再将其传给上面的 `session.videoComposition`：
+
+```objc
+AVMutableVideoComposition *composition =
+    [AVMutableVideoComposition videoCompositionWithPropertiesOfAsset:asset];
+CGSize size = composition.renderSize;
+CGFloat width = CGImageGetWidth(watermark.CGImage);
+CGFloat height = CGImageGetHeight(watermark.CGImage);
+if (size.width <= 0 || size.height <= 0 || width <= 0 || height <= 0) {
+    // 报告无效视频尺寸或水印图片。
+    return;
+}
+CGFloat scale = MIN(1.0, size.width / 4.0 / width);
+width *= scale;
+height *= scale;
+CALayer *parent = [CALayer layer];
+CALayer *video = [CALayer layer];
+CALayer *overlay = [CALayer layer];
+parent.frame = CGRectMake(0, 0, size.width, size.height);
+video.frame = parent.bounds;
+overlay.contents = (__bridge id)watermark.CGImage;
+overlay.frame = CGRectMake(MAX(0, size.width - width - 20), 8, width, height);
+[parent addSublayer:video];
+[parent addSublayer:overlay];
+composition.animationTool = [AVVideoCompositionCoreAnimationTool
+    videoCompositionCoreAnimationToolWithPostProcessingAsVideoLayer:video
+                                                           inLayer:parent];
+// 在 configure 块中设置 session.videoComposition = composition。
+```
+
 The former `AVAsset` convenience export methods, `aSession`, `pSession`, and `ps_cancelExport` have been removed. Use the corresponding asset cancellation method. The completion reports cancellation and always runs asynchronously on the main queue. `PSExportResult` has been replaced by `AVAssetExportSessionStatus`. Direct `PSAVAssetExportSession` and `AVAssetImageGenerator` category APIs retain their own cancellation contracts.
 
 ## Migration
+
+从 `0.4.0` 升级到 `0.5.0`，请参阅 [迁移指南](MIGRATION.md)。
 
 ### Async Callback Renames
 

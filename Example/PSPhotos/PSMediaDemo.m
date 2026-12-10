@@ -379,6 +379,11 @@
 
 - (void)exportCustom:(BOOL)custom
 {
+    NSDictionary *videoSettings = custom ? [self.asset ps_defaultVideoSettings] : nil;
+    if (custom && !videoSettings) {
+        self.statusLabel.text = @"视频轨道信息不可用，无法导出。";
+        return;
+    }
     NSURL *url = [self newURL:@"mp4"];
     self.busy = YES;
     self.exporting = YES;
@@ -393,7 +398,7 @@
             self.customExport = session;
             session.outputURL = url;
             session.outputFileType = AVFileTypeMPEG4;
-            session.videoSettings = [self.asset ps_defaultVideoSettings];
+            session.videoSettings = videoSettings;
         } completion:^(AVAssetExportSessionStatus status, NSURL *outputURL, NSError *error) {
             if (self.operationToken != operationToken) { [[NSFileManager defaultManager] removeItemAtURL:url error:nil]; return; }
             [self exportFinished:status error:error URL:outputURL ?: url];

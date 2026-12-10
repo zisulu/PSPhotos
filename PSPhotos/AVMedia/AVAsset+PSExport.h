@@ -29,11 +29,30 @@ typedef void (^PSExportCompletion)(AVAssetExportSessionStatus status, NSURL *_Nu
 - (void)ps_cancelSystemExport;
 - (void)ps_cancelCustomExport;
 
+/// 自定义导出的视频读取配置，指定 32 位 BGRA 像素格式。
+/// 用于 PSAVAssetExportSession.videoInputSettings，适合逐帧像素处理及水印、压缩等转码场景；不是输出视频编码配置。
+/// BGRA 是中间像素格式，可能产生颜色转换和额外内存开销，不保证保留 HDR。
 - (NSDictionary *)ps_defaultVideoInputSettings;
-- (NSDictionary *)ps_defaultVideoSettings;
+
+/// 自定义导出的音频编码配置：AAC、双声道、44.1 kHz、128 kbps。
+/// 用于 PSAVAssetExportSession.audioSettings，可与默认视频转码或压缩配置配合使用。
+/// 音频会重新编码，可能改变源音频的声道数、采样率和音质；压缩配置使用此默认码率估算音频预算。
 - (NSDictionary *)ps_defaultAudioSettings;
-- (NSDictionary *)ps_defaultVideoCompressSettings:(CGFloat)compression;
-- (NSDictionary *)ps_videoCompressSettings:(CGSize)targetSize averageBitRate:(CGFloat)averageBitRate normalFrameRate:(CGFloat)normalFrameRate;
+
+/// 用于水印或兼容转码的 H.264 编码配置，采用轨道显示尺寸和标称帧率，不主动缩小或限制帧率。
+/// 使用源视频码率和尺寸、帧率估算较高码率；这是有损重新编码，不保证画质或文件大小。
+/// 无视频轨道或尺寸、帧率无效时返回 nil。调用前应确保轨道元数据已加载。
+/// 默认视频合成按标称帧率生成固定帧时长；可变帧率素材不保证保留原始时间戳。
+- (nullable NSDictionary *)ps_defaultVideoSettings;
+
+/// 一次性计算 H.264 压缩配置：按显示尺寸等比缩放至最长边不超过 960 像素，帧率最高 30。
+/// compression 为正的有限码率系数，1.0 使用默认预算；更小的值降低码率，受最低码率限制。
+/// 自动读取本地 AVURLAsset 文件大小；无法读取时仅按轨道码率估算。
+/// 有音轨时按 ps_defaultAudioSettings 的音频码率预留预算，无音轨时不预留音频预算。
+/// 已知文件大小和有效时长时预留音频及封装预算，并设置视频码率下限；预算是估算，不保证输出小于源文件。
+/// 无视频轨道或尺寸、帧率、compression 无效时返回 nil。调用前应确保轨道和时长元数据已加载。
+/// 仅返回配置，不执行导出或重试；导出成功与否不取决于输出文件大小。
+- (nullable NSDictionary *)ps_defaultVideoCompressSettings:(CGFloat)compression;
 
 @end
 

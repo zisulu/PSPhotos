@@ -21,6 +21,21 @@
 static const NSInteger PSFixtureSize = 64;
 static char PSMainQueueKey;
 
+static NSDictionary *PSVideoTestSettings(CGSize size)
+{
+    return @{
+        AVVideoCodecKey: AVVideoCodecTypeH264,
+        AVVideoWidthKey: @(size.width),
+        AVVideoHeightKey: @(size.height),
+        AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
+        AVVideoCompressionPropertiesKey: @{
+            AVVideoAverageBitRateKey: @128000,
+            AVVideoAverageNonDroppableFrameRateKey: @30,
+            AVVideoProfileLevelKey: AVVideoProfileLevelH264BaselineAutoLevel
+        }
+    };
+}
+
 @interface PSPixelBufferTestDelegate : NSObject <PSAVAssetExportSessionDelegate>
 @property (nonatomic) NSUInteger count;
 @property (nonatomic) CMTime firstTime;
@@ -349,6 +364,70 @@ static char PSMainQueueKey;
     XCTAssertEqual(writer.status, AVAssetWriterStatusCompleted, @"%@", writer.error);
     if (writer.status != AVAssetWriterStatusCompleted) return nil;
     return [AVURLAsset URLAssetWithURL:url options:nil];
+}
+
+- (void)testVideoSettingsAndCompressedExport
+{
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+
+    NSDictionary *high = [asset ps_defaultVideoSettings];
+    NSDictionary *highCompression = high[AVVideoCompressionPropertiesKey];
+    XCTAssertNotNil(high);
+    XCTAssertEqualObjects(high[AVVideoCodecKey], AVVideoCodecTypeH264);
+    XCTAssertEqualWithAccuracy([high[AVVideoWidthKey] doubleValue], PSFixtureSize, 0.01);
+    XCTAssertEqualWithAccuracy([high[AVVideoHeightKey] doubleValue], PSFixtureSize, 0.01);
+    XCTAssertEqualWithAccuracy([highCompression[AVVideoAverageNonDroppableFrameRateKey] doubleValue], 30, 0.01);
+    NSString *profile = highCompression[AVVideoProfileLevelKey];
+    XCTAssertTrue([profile isEqualToString:AVVideoProfileLevelH264MainAutoLevel] ||
+                  [profile isEqualToString:AVVideoProfileLevelH264HighAutoLevel], @"Unexpected profile: %@", profile);
+
+    NSDictionary *compressed = [asset ps_defaultVideoCompressSettings:1.0];
+    NSDictionary *properties = compressed[AVVideoCompressionPropertiesKey];
+    XCTAssertNotNil(compressed);
+    XCTAssertEqualObjects(compressed[AVVideoCodecKey], AVVideoCodecTypeH264);
+    XCTAssertGreaterThan([compressed[AVVideoWidthKey] integerValue], 0);
+    XCTAssertGreaterThan([compressed[AVVideoHeightKey] integerValue], 0);
+    XCTAssertLessThanOrEqual(MAX([compressed[AVVideoWidthKey] integerValue], [compressed[AVVideoHeightKey] integerValue]), 960);
+    XCTAssertGreaterThan([properties[AVVideoAverageBitRateKey] doubleValue], 0);
+    XCTAssertGreaterThan([properties[AVVideoAverageNonDroppableFrameRateKey] doubleValue], 0);
+    XCTAssertLessThanOrEqual([properties[AVVideoAverageNonDroppableFrameRateKey] doubleValue], 30);
+    XCTAssertNil([[AVMutableComposition composition] ps_defaultVideoCompressSettings:1.0]);
+    XCTAssertNil([asset ps_defaultVideoCompressSettings:0]);
+    XCTAssertNil([asset ps_defaultVideoCompressSettings:NAN]);
+    NSDictionary *higherRate = [asset ps_defaultVideoCompressSettings:1000.0];
+    XCTAssertGreaterThan([higherRate[AVVideoCompressionPropertiesKey][AVVideoAverageBitRateKey] doubleValue],
+                         [properties[AVVideoAverageBitRateKey] doubleValue]);
+    if (!compressed) return;
+
+    NSURL *outputURL = [self temporaryMovieURL];
+    PSAVAssetExportSession *session = [PSAVAssetExportSession exportSessionWithAsset:asset];
+    session.outputURL = outputURL;
+    session.outputFileType = AVFileTypeQuickTimeMovie;
+    session.videoInputSettings = [asset ps_defaultVideoInputSettings];
+    session.videoSettings = compressed;
+    XCTestExpectation *exported = [self expectationWithDescription:@"Compressed video exported"];
+    [session exportAsynchronouslyWithCompletionHandler:^{
+        XCTAssertEqual(session.status, AVAssetExportSessionStatusCompleted, @"%@", session.error);
+        XCTAssertNil(session.error);
+        [exported fulfill];
+    }];
+    [self waitForExpectations:@[exported] timeout:10];
+    if (session.status != AVAssetExportSessionStatusCompleted) {
+        [session cancelExport];
+        return;
+    }
+    NSNumber *outputSize = nil;
+    XCTAssertTrue([outputURL getResourceValue:&outputSize forKey:NSURLFileSizeKey error:NULL]);
+    XCTAssertGreaterThan(outputSize.unsignedLongLongValue, 1ull);
+    AVURLAsset *output = [AVURLAsset URLAssetWithURL:outputURL options:nil];
+    XCTestExpectation *loaded = [self expectationWithDescription:@"Compressed video track loaded"];
+    [output loadTracksWithMediaType:AVMediaTypeVideo completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *error) {
+        XCTAssertNil(error);
+        XCTAssertEqual(tracks.count, 1u);
+        [loaded fulfill];
+    }];
+    [self waitForExpectations:@[loaded] timeout:10];
 }
 
 - (void)testSingleFrameRequestsCompleteOnceOnMainQueue
@@ -955,8 +1034,7 @@ static char PSMainQueueKey;
     session.outputURL = [self temporaryMovieURL];
     session.outputFileType = AVFileTypeQuickTimeMovie;
     session.videoInputSettings = [asset ps_defaultVideoInputSettings];
-    session.videoSettings = [asset ps_videoCompressSettings:CGSizeMake(PSFixtureSize, PSFixtureSize)
-        averageBitRate:128000 normalFrameRate:30];
+    session.videoSettings = PSVideoTestSettings(CGSizeMake(PSFixtureSize, PSFixtureSize));
     session.timeRange = CMTimeRangeMake(CMTimeMake(1, 2), CMTimeMake(1, 1));
     PSPixelBufferTestDelegate *delegate = [PSPixelBufferTestDelegate new];
     session.delegate = delegate;
@@ -997,6 +1075,51 @@ static char PSMainQueueKey;
     [self checkPixelBufferDelegateWithBlock:YES];
 }
 
+- (void)testCustomExportResizesPixelBuffersAndOutput
+{
+    AVURLAsset *asset = [self makeVideoFixture];
+    if (!asset) return;
+    const NSInteger targetSize = PSFixtureSize / 2;
+    NSURL *outputURL = [self temporaryMovieURL];
+    PSAVAssetExportSession *session = [PSAVAssetExportSession exportSessionWithAsset:asset];
+    session.outputURL = outputURL;
+    session.outputFileType = AVFileTypeQuickTimeMovie;
+    session.videoInputSettings = [asset ps_defaultVideoInputSettings];
+    session.videoSettings = PSVideoTestSettings(CGSizeMake(targetSize, targetSize));
+    __block NSUInteger frameCount = 0;
+    session.pixelBufferHandler = ^CVPixelBufferRef(PSAVAssetExportSession *exportSession, CVPixelBufferRef buffer, CMTime elapsedTime) {
+        XCTAssertEqual(CVPixelBufferGetWidth(buffer), (size_t)targetSize);
+        XCTAssertEqual(CVPixelBufferGetHeight(buffer), (size_t)targetSize);
+        frameCount++;
+        return buffer;
+    };
+    XCTestExpectation *exported = [self expectationWithDescription:@"Resized video exported"];
+    [session exportAsynchronouslyWithCompletionHandler:^{
+        XCTAssertEqual(session.status, AVAssetExportSessionStatusCompleted, @"%@", session.error);
+        XCTAssertNil(session.error);
+        XCTAssertGreaterThan(frameCount, 0u);
+        [exported fulfill];
+    }];
+    [self waitForExpectations:@[exported] timeout:10];
+    if (session.status != AVAssetExportSessionStatusCompleted) {
+        [session cancelExport];
+        return;
+    }
+    AVURLAsset *output = [AVURLAsset URLAssetWithURL:outputURL options:nil];
+    XCTestExpectation *loaded = [self expectationWithDescription:@"Resized video track loaded"];
+    [output loadTracksWithMediaType:AVMediaTypeVideo completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *error) {
+        XCTAssertNil(error);
+        XCTAssertEqual(tracks.count, 1u);
+        if (tracks.count == 1) {
+            CGSize size = tracks.firstObject.naturalSize;
+            XCTAssertEqualWithAccuracy(size.width, targetSize, 0.01);
+            XCTAssertEqualWithAccuracy(size.height, targetSize, 0.01);
+        }
+        [loaded fulfill];
+    }];
+    [self waitForExpectations:@[loaded] timeout:10];
+}
+
 - (void)testCustomExportWritesReadableVideo
 {
     AVURLAsset *asset = [self makeVideoFixture];
@@ -1009,8 +1132,7 @@ static char PSMainQueueKey;
     session.outputURL = outputURL;
     session.outputFileType = AVFileTypeQuickTimeMovie;
     session.videoInputSettings = [asset ps_defaultVideoInputSettings];
-    session.videoSettings = [asset ps_videoCompressSettings:CGSizeMake(PSFixtureSize, PSFixtureSize)
-        averageBitRate:128000 normalFrameRate:30];
+    session.videoSettings = PSVideoTestSettings(CGSizeMake(PSFixtureSize, PSFixtureSize));
 
     XCTestExpectation *exported = [self expectationWithDescription:@"Video exported"];
     exported.assertForOverFulfill = YES;
@@ -1045,8 +1167,7 @@ static char PSMainQueueKey;
     session.outputURL = outputURL;
     session.outputFileType = AVFileTypeQuickTimeMovie;
     session.videoInputSettings = [asset ps_defaultVideoInputSettings];
-    session.videoSettings = [asset ps_videoCompressSettings:CGSizeMake(PSFixtureSize, PSFixtureSize)
-        averageBitRate:128000 normalFrameRate:30];
+    session.videoSettings = PSVideoTestSettings(CGSizeMake(PSFixtureSize, PSFixtureSize));
     XCTestExpectation *completed = [self expectationWithDescription:@"Cancelled export completed"];
     completed.assertForOverFulfill = YES;
     session.progressHandler = ^(PSAVAssetExportSession *exportSession, float progress) {
@@ -1154,7 +1275,7 @@ static char PSMainQueueKey;
         session.outputURL = customURL;
         session.outputFileType = AVFileTypeQuickTimeMovie;
         session.videoInputSettings = [asset ps_defaultVideoInputSettings];
-        session.videoSettings = [asset ps_videoCompressSettings:CGSizeMake(PSFixtureSize, PSFixtureSize) averageBitRate:128000 normalFrameRate:30];
+        session.videoSettings = PSVideoTestSettings(CGSizeMake(PSFixtureSize, PSFixtureSize));
     } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
         XCTAssertEqual(status, AVAssetExportSessionStatusCompleted, @"%@", error);
         XCTAssertEqualObjects(url, customURL);
@@ -1290,7 +1411,7 @@ static char PSMainQueueKey;
         session.outputURL = customURL;
         session.outputFileType = AVFileTypeQuickTimeMovie;
         session.videoInputSettings = [asset ps_defaultVideoInputSettings];
-        session.videoSettings = [asset ps_videoCompressSettings:CGSizeMake(PSFixtureSize, PSFixtureSize) averageBitRate:128000 normalFrameRate:30];
+        session.videoSettings = PSVideoTestSettings(CGSizeMake(PSFixtureSize, PSFixtureSize));
     } completion:^(AVAssetExportSessionStatus result, NSURL *url, NSError *error) {
         XCTAssertTrue(NSThread.isMainThread);
         XCTAssertEqual(result, AVAssetExportSessionStatusCompleted, @"%@", error);

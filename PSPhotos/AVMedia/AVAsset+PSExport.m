@@ -207,7 +207,7 @@ __attribute__((visibility("hidden"))) void PSGenerateImages(AVAssetImageGenerato
 static BOOL PSValidMaximumSize(CGSize size)
 {
     return CGSizeEqualToSize(size, CGSizeZero) ||
-        (isfinite(size.width) && isfinite(size.height) && size.width > 0 && size.height > 0);
+    (isfinite(size.width) && isfinite(size.height) && size.width > 0 && size.height > 0);
 }
 
 static NSError *PSImageParameterError(void)
@@ -243,6 +243,21 @@ static void PSFinishSessionExport(AVAssetExportSessionStatus status, NSURL *outp
     }
     PSFinishExportOnMainQueue(status, status == AVAssetExportSessionStatusCompleted ? outputURL : nil,
                               status == AVAssetExportSessionStatusFailed ? error : nil, completion);
+}
+
+static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageBitRate, CGFloat normalFrameRate)
+{
+    return @{
+        AVVideoCodecKey                 : AVVideoCodecTypeH264,
+        AVVideoWidthKey                 : @(targetSize.width),
+        AVVideoHeightKey                : @(targetSize.height),
+        AVVideoScalingModeKey           : AVVideoScalingModeResizeAspectFill,
+        AVVideoCompressionPropertiesKey : @{
+            AVVideoAverageBitRateKey : @(averageBitRate),
+            AVVideoAverageNonDroppableFrameRateKey : @(normalFrameRate),
+            AVVideoProfileLevelKey   : AVVideoProfileLevelH264BaselineAutoLevel,
+        },
+    };
 }
 
 @implementation AVAsset (PSExport)
@@ -325,87 +340,73 @@ static void PSFinishSessionExport(AVAssetExportSessionStatus status, NSURL *outp
 - (NSDictionary *)ps_defaultVideoInputSettings
 {
     return @{
-             (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA),
-             };
-}
-
-- (NSDictionary *)ps_defaultVideoSettings
-{
-    CGSize videoSize = self.ps_videoSize;
-    CGFloat videoWidth = roundf(videoSize.width/16) * 16;
-    CGFloat videoHeight = roundf(videoSize.height/16) * 16;
-    CGFloat averageBitRate = self.ps_bitrate;
-    CGFloat normalFrameRate = self.ps_normalFrameRate;
-    return [self ps_videoCompressSettings:CGSizeMake(videoWidth, videoHeight) averageBitRate:averageBitRate normalFrameRate:normalFrameRate];
+        (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA),
+    };
 }
 
 - (NSDictionary *)ps_defaultAudioSettings
 {
     NSDictionary *audioSettings = @{
-                                    AVFormatIDKey         : @(kAudioFormatMPEG4AAC),
-                                    AVNumberOfChannelsKey : @(2),
-                                    AVSampleRateKey       : @(44100),
-                                    AVEncoderBitRateKey   : @(PSAudioBitRate_128Kbps),
-                                    };
+        AVFormatIDKey         : @(kAudioFormatMPEG4AAC),
+        AVNumberOfChannelsKey : @(2),
+        AVSampleRateKey       : @(44100),
+        AVEncoderBitRateKey   : @(PSAudioBitRate_128Kbps),
+    };
     return audioSettings;
+}
+
+- (NSDictionary *)ps_defaultVideoSettings
+{
+    AVAssetTrack *track = self.ps_videoAssetTrack;
+    CGSize size = self.ps_videoSize;
+    double frameRate = track.nominalFrameRate;
+    if (!track || !isfinite(size.width) || !isfinite(size.height) || size.width < 1 || size.height < 1 ||
+        !isfinite(frameRate) || frameRate < 1 || frameRate >= INT32_MAX) return nil;
+    
+    double sourceRate = track.estimatedDataRate;
+    if (!isfinite(sourceRate) || sourceRate < 0) sourceRate = 0;
+    double bitRate = MAX(sourceRate, size.width * size.height * frameRate * 0.12);
+    if (!isfinite(bitRate) || bitRate > INT32_MAX) bitRate = INT32_MAX;
+    NSMutableDictionary *settings = [PSVideoCompressSettings(size, ceil(bitRate), frameRate) mutableCopy];
+    NSMutableDictionary *compression = [settings[AVVideoCompressionPropertiesKey] mutableCopy];
+    compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel;
+    settings[AVVideoCompressionPropertiesKey] = compression;
+    return settings;
 }
 
 - (NSDictionary *)ps_defaultVideoCompressSettings:(CGFloat)compression
 {
-    CGSize videoSize = self.ps_videoSize;
-    CGFloat videoWidth = roundf(videoSize.width/16) * 16;
-    CGFloat videoHeight = roundf(videoSize.height/16) * 16;
-    CGFloat maxLength = MAX(videoWidth, videoHeight);
-    CGFloat minLength = MIN(videoWidth, videoHeight);
-    CGFloat factor    = minLength/maxLength;
-    BOOL isOverSize = (maxLength > 960.0f && minLength > 544.0f);
-    if (isOverSize) {
-        //视频宽高过大，需要进行裁剪，最长边设为960.0f
-        if (videoWidth > videoHeight) {
-            videoWidth = 960.0f;
-            videoHeight = videoWidth * factor;
-        } else {
-            videoHeight = 960.0f;
-            videoWidth = videoHeight * factor;
-        }
-    } else {
-        //其他尺寸不做处理，不考虑异形视频
+    AVAssetTrack *track = self.ps_videoAssetTrack;
+    CGSize size = self.ps_videoSize;
+    double frameRate = track.nominalFrameRate;
+    if (!track || !isfinite(size.width) || !isfinite(size.height) || size.width < 2 || size.height < 2 ||
+        !isfinite(frameRate) || frameRate < 1 || frameRate >= INT32_MAX ||
+        !isfinite(compression) || compression <= 0) return nil;
+    
+    double scale = MIN(1.0, 960.0 / MAX(size.width, size.height));
+    CGSize target = CGSizeMake(MAX(2, floor(size.width * scale / 2) * 2),
+                               MAX(2, floor(size.height * scale / 2) * 2));
+    double targetFrameRate = MIN(frameRate, 30.0);
+    double sourceRate = track.estimatedDataRate;
+    double bitRate = isfinite(sourceRate) && sourceRate > 0
+    ? sourceRate * (target.width / size.width) * (target.height / size.height) * (targetFrameRate / frameRate) * 0.65
+    : target.width * target.height * targetFrameRate * 0.08;
+    
+    NSNumber *sourceFileSize = nil;
+    if ([self isKindOfClass:AVURLAsset.class]) {
+        NSURL *url = ((AVURLAsset *)self).URL;
+        if (url.isFileURL) [url getResourceValue:&sourceFileSize forKey:NSURLFileSizeKey error:nil];
     }
-    CGFloat sizePercent = 960.0f/MAX(maxLength, 960.0f);
-    CGFloat normalFrameRate = self.ps_normalFrameRate;
-    PSLog(@"originFrameRate:%@", @(normalFrameRate));
-    CGFloat averageFrameRate = 30.0f;
-    CGFloat frameRatePercent = averageFrameRate/normalFrameRate;
-    PSLog(@"frameRatePercent:%@", @(frameRatePercent));
-    frameRatePercent = MIN(frameRatePercent, 1.0f);
-    PSLog(@"minFrameRatePercent:%@", @(frameRatePercent));
-    averageFrameRate = MIN(normalFrameRate, averageFrameRate);
-    averageFrameRate = ceilf(averageFrameRate);
-    PSLog(@"resultFrameRate:%@", @(averageFrameRate));
-    CGFloat percent = 1.0f;
-    percent = percent *sizePercent *frameRatePercent *compression;
-    PSLog(@"percent:%@", @(percent));
-    PSLog(@"originBitRate:%@", @(self.ps_bitrate));
-    CGFloat averageBitRate = self.ps_bitrate *percent;
-    averageBitRate = ceilf(averageBitRate);
-    PSLog(@"resultBitRate:%@", @(averageBitRate));
-    return [self ps_videoCompressSettings:CGSizeMake(videoWidth, videoHeight) averageBitRate:averageBitRate normalFrameRate:averageFrameRate];
-}
-
-- (NSDictionary *)ps_videoCompressSettings:(CGSize)targetSize averageBitRate:(CGFloat)averageBitRate normalFrameRate:(CGFloat)normalFrameRate
-{
-    NSDictionary *videoSettings = @{
-                                    AVVideoCodecKey                 : AVVideoCodecTypeH264,
-                                    AVVideoWidthKey                 : @(targetSize.width),
-                                    AVVideoHeightKey                : @(targetSize.height),
-                                    AVVideoScalingModeKey           : AVVideoScalingModeResizeAspectFill,
-                                    AVVideoCompressionPropertiesKey : @{
-                                            AVVideoAverageBitRateKey : @(averageBitRate),
-                                            AVVideoAverageNonDroppableFrameRateKey : @(normalFrameRate),
-                                            AVVideoProfileLevelKey   : AVVideoProfileLevelH264BaselineAutoLevel,
-                                            },
-                                    };
-    return videoSettings;
+    double bytes = sourceFileSize.doubleValue;
+    double duration = CMTimeGetSeconds(self.duration);
+    if (isfinite(bytes) && bytes > 0 && isfinite(duration) && duration > 0) {
+        // Reserve 10% for container overhead and estimation error, then budget output audio.
+        double audioBitRate = self.ps_audioAssetTrack ? [[self ps_defaultAudioSettings][AVEncoderBitRateKey] doubleValue] : 0;
+        double budget = bytes / duration * 8.0 * 0.9 - audioBitRate;
+        if (isfinite(budget)) bitRate = MIN(bitRate, MAX(0, budget));
+    }
+    bitRate = MAX(100000.0, MIN(bitRate * compression, (double)INT32_MAX));
+    return PSVideoCompressSettings(target, ceil(bitRate), targetFrameRate);
 }
 
 @end
@@ -493,7 +494,7 @@ static void PSFinishSessionExport(AVAssetExportSessionStatus status, NSURL *outp
             finish(image, error);
         }];
     };
-
+    
     state.cancelHandler = ^{ finish(nil, nil); };
     __weak AVAsset *asset = self;
     __weak PSImageGenerationRequest *weakState = state;
@@ -520,7 +521,7 @@ static void PSFinishSessionExport(AVAssetExportSessionStatus status, NSURL *outp
             generate(time);
         });
     }
-
+    
     return state;
 }
 

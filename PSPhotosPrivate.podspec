@@ -8,7 +8,7 @@
 
 Pod::Spec.new do |s|
   s.name             = 'PSPhotosPrivate'
-  s.version          = '0.4.0'
+  s.version          = '0.5.0'
   s.summary          = 'PRIVATE:PSPhotos makes it easier to use Photos.framework to read and store images or videos.'
 
   s.homepage         = 'https://github.com/zisulu/PSPhotos'
