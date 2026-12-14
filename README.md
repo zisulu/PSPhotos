@@ -4,119 +4,163 @@
 [![License](https://img.shields.io/cocoapods/l/PSPhotos.svg?style=flat)](https://cocoapods.org/pods/PSPhotos)
 [![Platform](https://img.shields.io/cocoapods/p/PSPhotos.svg?style=flat)](https://cocoapods.org/pods/PSPhotos)
 
-## Example
+PSPhotos 是一个 Objective-C 库，封装系统相册读写、原始资源导出、视频截图和音视频转码。已有项目请先看 [0.4.0 → 0.5.0 迁移指南](MIGRATION.md)。
 
-Run `pod install --project-directory=Example`, open `Example/PSPhotos.xcworkspace`, and run the `PSPhotos-Example` scheme on an iOS 15 or later device or simulator.
+## 安装
 
-The home screen shows photo library authorization and links to two demos:
+当前源码要求 iOS 15.0 及以上、ARC，示例使用 Xcode 27。通过 CocoaPods 选择一种接入方式：
 
-- **相册示例** browses albums and image/video assets, previews media, and checks local availability on request. Limited access can be managed from the permission screen.
-- **音视频示例** generates a local image and short video, demonstrates saving to the photo library or a named album, captures frames, and runs system and custom video exports with cancellation and preview.
-
-The media demo works without existing photos. Photo access, iCloud downloads, and saving require the corresponding permission and an available photo library. A successful save guarantees the item was saved to the system library; adding it to a named album may still fail. Demo files are stored temporarily and cleaned up when the demo closes.
-
-## Requirements
-
-iOS 15.0 or later and Xcode 27.
-
-## Live Photos and Original Resources
-
-Use `PHImageManager`'s `requestLivePhotoForAsset:targetSize:contentMode:options:resultHandler:` to request a `PHLivePhoto`. `targetSize` is in pixels; `PHImageManagerMaximumSize` is also supported. Configure network access and progress in `PHLivePhotoRequestOptions`. Photos calls the progress handler, whose `stop` pointer is valid only during that callback. Photos delivers the result and `info`: callbacks may occur synchronously before the method returns, may include degraded and final results, and have no guaranteed queue. Cancel with `PHImageManager.defaultManager`'s `cancelImageRequest:` using the returned request ID.
-
-`ps_requestLocalAvailabilityWithCompletion:` reads the complete original photo or video without network access. For a Live Photo it checks both the original photo and paired video. The returned `PSAssetLocalAvailabilityTask` cancels all outstanding reads with `cancel`. Completion runs asynchronously once on the main queue with `YES, nil` on success or `NO, error` on failure; Photos errors are passed through and cancellation uses `NSCocoaErrorDomain` / `NSUserCancelledError`. Missing or ambiguous original resources fail. Availability reflects the time of the check and can change later.
-
-`PSAssetResourceExportTask` exports original resource bytes, without edited versions or adjustment data:
-
-- `exportOriginalVideoForAsset:toURL:networkAccessAllowed:progressHandler:completion:` exports the original video to a file URL.
-- `exportOriginalLivePhotoForAsset:toDirectoryURL:networkAccessAllowed:progressHandler:completion:` exports the original still and paired video to a directory URL. It requires exactly one resource of each original type; missing or ambiguous resources fail the export.
-
-The equivalent `PHAsset` convenience methods are `ps_exportOriginalVideoToURL:networkAccessAllowed:progressHandler:completion:` and `ps_exportOriginalLivePhotoToDirectoryURL:networkAccessAllowed:progressHandler:completion:`.
-
-The destination must be a new file or directory with an existing parent; existing destinations are not overwritten. Set `networkAccessAllowed` to permit Photos to download resources from iCloud. When network access is disabled, an unavailable resource can cause an error. Progress is Photos' per-resource network progress on the main queue, not total byte progress. Completion is asynchronous on the main queue exactly once, including cancellation. Retain the returned task and call `cancel` to request cancellation; a task already committed successfully remains successful. Errors may come from `PSAssetResourceExportErrorDomain`, Photos, or the filesystem.
-
-The pair is committed only after both resources have been read successfully; failure or cancellation does not publish a partial pair at the destination. Successful results identify each file URL, resource type, and content type identifier (UTI). The caller owns successful output and is responsible for its lifecycle. Temporary files are cleaned up on completion, failure, or cancellation when possible. Check the task's `cleanupError` after completion; on failure it is also available in the error's `PSAssetResourceExportCleanupErrorKey` user-info entry. An abnormal process exit may leave a temporary directory beside the destination. This preserves the original bytes but does not independently verify checksums or validate the Live Photo pair's metadata.
-
-## Video Preview Images
-
-`AVAsset` provides asynchronous single-frame and batch screenshot requests. Pass numeric `CMTime` values; batch times are wrapped in `NSValue` using `valueWithCMTime:`. The optional `configure` block runs synchronously on the calling thread and only configures the generator. Set properties such as `maximumSize`, track transform and time tolerances there when needed.
-
-```objc
-[asset ps_screenshotAtTime:CMTimeMake(1, 1) configure:nil
-    completionHandler:^(UIImage *image, NSError *error) {
-        // Handle the image or error on the main queue.
-    }];
-
-NSArray<NSValue *> *times = @[[NSValue valueWithCMTime:CMTimeMake(1, 1)],
-                             [NSValue valueWithCMTime:CMTimeMake(2, 1)]];
-[asset ps_screenshotsAtTimes:times configure:^(AVAssetImageGenerator *generator) {
-    generator.appliesPreferredTrackTransform = YES;
-    generator.requestedTimeToleranceBefore = kCMTimeZero;
-    generator.requestedTimeToleranceAfter = kCMTimeZero;
-} completionHandler:^(CMTime requestedTime, UIImage *image, NSError *error) {
-    // Handle each requested time; callbacks need not arrive in request order.
-}];
-
-[asset ps_cancelScreenshot];
+```ruby
+platform :ios, '15.0'
+pod 'PSPhotos'           # 默认 Photos，包含 AVMedia 依赖
+# pod 'PSPhotos/AVMedia' # 只需要截图、播放或转码时，改用这一行
 ```
 
-The example starts a batch after the single request, so it cancels that request if still pending. Each asset has one asynchronous screenshot slot: a new request cancels the previous one, and `ps_cancelScreenshot` cancels the current request. Single-frame completion runs asynchronously on the main queue once. For a valid batch, each requested time receives one main-queue callback with an image or an error, including cancellation with `NSCocoaErrorDomain` / `NSUserCancelledError`. Track the callbacks to determine when the batch is complete. An empty batch or invalid time reports one error with `kCMTimeInvalid`. On iOS 15, single-frame generation uses the batch-based system API; iOS 16 and later use the single-frame system API.
+安装后打开应用的 `.xcworkspace`。`Photos` 依赖 `AVMedia`，两个模块的入口头文件分开导入：
 
-The synchronous `ps_coverImage` and `ps_screenshotAtTime:` return `nil` on failure and may block, so call them on a background queue. They use independent generators and are unaffected by `ps_cancelScreenshot`. The cover uses one second for a duration of at least one second, and zero otherwise; the synchronous methods apply the preferred track transform and zero time tolerance.
+```objc
+#import <PSPhotos/PSPhotos.h>  // 仅接入 AVMedia 时省略
+#import <PSPhotos/PSAVMedia.h>
+```
 
-## AVAsset Export Sessions
+要验证尚未发布的源码，可参考 [Example/Podfile](Example/Podfile) 使用本地 `:path`。仓库根目录运行：
 
-`AVAsset` also provides session-based export APIs:
+```sh
+pod install --project-directory=Example
+open Example/PSPhotos.xcworkspace
+```
 
-- `ps_exportSessionWithPreset:configure:completion:` creates and starts a system `AVAssetExportSession`.
-- `ps_exportSessionWithConfiguration:completion:` creates and starts a custom `PSAVAssetExportSession`.
+选择 `PSPhotos-Example`。相册示例演示授权、受限访问、相册浏览及本地可用性检查；音视频示例可生成测试素材，演示保存、截图、导出和取消，无需预先准备相册内容。
 
-Both methods return `void`. `configure` runs synchronously on the calling thread and must not start or cancel the session. Each asset has separate system and custom export slots: a new export cancels the previous export in the same slot. Call `ps_cancelSystemExport` or `ps_cancelCustomExport` to cancel the corresponding current export, or `ps_cancelAllExport` to request cancellation of both from a single locked snapshot. These methods do not affect image generation and can be called repeatedly from any queue; exports installed after the snapshot are unaffected. Each underlying session is single-use; do not reuse it for another export.
+## 相册授权与保存
 
-The completion block has the form `(AVAssetExportSessionStatus status, NSURL *outputURL, NSError *error)` and, when supplied, is called exactly once asynchronously on the main queue. The terminal status is `AVAssetExportSessionStatusCompleted`, `AVAssetExportSessionStatusFailed`, or `AVAssetExportSessionStatusCancelled`. A successful export supplies `outputURL`; failed and cancelled exports supply `nil`. Cancellation can wait for a blocking read in the underlying export to finish before the completion block is delivered.
+使用 [PhotosService](PSPhotos/Photos/PhotosService.h) 的读写授权接口前，在应用的 `Info.plist` 中填写 `NSPhotoLibraryUsageDescription`。授权状态已确定时可能在调用线程同步回调；需要系统弹窗时，结果回到主队列。不要假设回调一定异步。
+
+```objc
+[PhotosService requestAuthorizationWithCompletion:^(PHAuthorizationStatus status) {
+    if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
+        // 受限授权只能浏览用户允许访问的资源。
+    }
+}];
+```
+
+`ps_isAlbumAuthorized` 仅表示完整授权；判断受限访问用 `ps_isAlbumLimited`。两种状态均可保存。`toAlbum:nil` 只保存至系统图库；指定相册创建或加入失败时，已保存至系统图库仍算成功。
+
+| 输入 | PhotosService 类方法 | 注意事项 |
+| --- | --- | --- |
+| `UIImage` | `saveImage:toAlbum:completion:` | 保存解码后的图像 |
+| 图片数据 | `saveImageData:toAlbum:completion:` | GIF 等需要保留原始数据时直接传 `NSData` |
+| 本地图片 | `saveImageWithURL:toAlbum:completion:` | 传入可读文件 URL |
+| 本地视频 | `saveVideoWithURL:completion:` 或 `saveVideoWithURL:toAlbum:completion:` | 默认复制文件 |
+| 可移交的视频文件 | `saveVideoWithURL:shouldMoveFile:toAlbum:completion:` | 仅在后续不再依赖源路径时传 `YES` |
+
+保存回调的 `NSError` 为 `nil` 表示成功。参数或权限检查可能提前返回；更新界面前确认在主线程。
+
+## 图片请求与原始资源
+
+### 缩略图和图片数据
+
+[PHAsset 分类](PSPhotos/Photos/PHAsset+PSExtends.h) 的 `ps_requestImageWithSize:progressHandler:resultHandler:` 使用 `AspectFill`，允许访问网络。尺寸单位是**像素**，例如 60 点的视图在 3 倍屏上请求 180 像素；`PHImageManagerMaximumSize` 直接传入，不再乘比例。
+
+```objc
+CGFloat scale = imageView.traitCollection.displayScale;
+CGSize points = imageView.bounds.size;
+CGSize pixels = CGSizeMake(points.width * scale, points.height * scale);
+PHImageRequestID requestID = [photo ps_requestImageWithSize:pixels progressHandler:nil
+    resultHandler:^(UIImage *image, NSDictionary *info) {
+        if (!image || [PHAsset ps_isCancelled:info]) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            imageView.image = image;
+        });
+    }];
+```
+
+Photos 可能在方法返回前或分阶段交付结果。可通过 `[PHAsset ps_isDegraded:info]` 判断预览图。列表复用时核对资源标识，并用 `[[PHImageManager defaultManager] cancelImageRequest:requestID]` 取消旧请求。进度回调的 `stop` 指针只在该次回调内有效。
+
+- `ps_requestImageDataWithProgressHandler:resultHandler:` 允许联网，对 GIF 请求原始版本；需要自行选择版本或禁用网络时用 `ps_requestImageDataWithOptions:resultHandler:`。
+- `ps_exportImageDataToURL:progressHandler:completion:` 将图片数据写入本地，URL 为 `nil` 时自动生成路径。进度在主队列；取消或只收到低清结果时可能不调用完成回调。
+- `ps_fileName`、`ps_UTIString`、`ps_isPNG`、`ps_isJPEG` 等元数据查询可能同步读取资源信息。`ps_resourceWithType:` 返回首个匹配资源，找不到时返回 `nil`。
+- 请求可播放的 Live Photo、视频或播放器对象，直接使用 `PHImageManager` 和对应的请求选项，见[请求接口对照](MIGRATION.md#相册与资源)。
+
+### 本地可用性与原件导出
+
+| 目标 | PHAsset 方法 | 返回任务 |
+| --- | --- | --- |
+| 不联网检查完整原件 | `ps_requestLocalAvailabilityWithCompletion:` | `PSAssetLocalAvailabilityTask` |
+| 导出原始视频文件 | `ps_exportOriginalVideoToURL:networkAccessAllowed:progressHandler:completion:` | `PSAssetResourceExportTask` |
+| 导出 Live Photo 原图与配对视频 | `ps_exportOriginalLivePhotoToDirectoryURL:networkAccessAllowed:progressHandler:completion:` | `PSAssetResourceExportTask` |
+
+本地检查会读取完整资源，Live Photo 需要两份资源都可用。成功返回 `YES, nil`，失败返回 `NO, error`，取消错误为 `NSCocoaErrorDomain / NSUserCancelledError`。结果只反映检查时刻，不能保证之后仍在本地。
+
+[原件导出](PSPhotos/Photos/PSAssetResourceExportTask.h) 保留原始字节，不包含编辑版本或调整数据，也不转换编码。视频目标是新文件，Live Photo 目标是新目录，父目录必须存在。原件缺失或匹配不唯一时失败。允许联网后可从 iCloud 下载；主队列进度是每份资源的网络进度，不是总字节进度。
+
+两类任务均可调用 `cancel`，完成回调在主队列异步执行一次。Live Photo 两份资源读取成功后才一起交付，不单独校验配对元数据。每个结果包含 `fileURL`、`resourceType` 和 `contentTypeIdentifier`。成功后的文件由调用方管理，稍后取消不会撤销已提交的结果。临时目录清理失败可查看 `cleanupError`，失败回调的错误信息中也可查 `PSAssetResourceExportCleanupErrorKey`。进程异常退出可能留下临时目录。
+
+## 视频截图
+
+[AVAsset 截图接口](PSPhotos/AVMedia/AVAsset+PSExport.h) 支持同步和异步调用。同步 `ps_coverImage` 在时长至少一秒时取第 1 秒，否则取第 0 秒；`ps_screenshotAtTime:` 取指定时间。两者应用轨道方向、使用零时间容差，失败返回 `nil`。同步调用可能阻塞，请放在后台队列。
+
+异步单帧示例：
+
+```objc
+[asset ps_screenshotAtTime:kCMTimeZero configure:nil
+    completionHandler:^(UIImage *image, NSError *error) {
+        // 主队列回调一次；失败或取消时 image 为 nil。
+    }];
+```
+
+需要多张缩略图时改用一次批量请求，不要循环调用单帧接口：
+
+```objc
+NSArray<NSValue *> *times = @[[NSValue valueWithCMTime:kCMTimeZero],
+                             [NSValue valueWithCMTime:CMTimeMake(1, 1)]];
+[asset ps_screenshotsAtTimes:times configure:^(AVAssetImageGenerator *generator) {
+    generator.appliesPreferredTrackTransform = YES;
+    generator.maximumSize = CGSizeMake(320, 320);
+} completionHandler:^(CMTime requestedTime, UIImage *image, NSError *error) {
+    // 根据 requestedTime 匹配位置，不能用回调顺序作为帧序号。
+}];
+```
+
+`configure` 在调用线程同步执行。有效批次的每个时间在主队列回调一次，失败和取消也计入完成数量；空数组或无效时间返回一次 `kCMTimeInvalid` 和错误。同一 `AVAsset` 的异步单帧与批量请求互相替换。新请求或 `ps_cancelScreenshot` 会让未完成帧收到 `NSUserCancelledError`，不影响同步截图或视频导出。
+
+## 视频导出
+
+先选处理方式，再设置输出文件。`AVAsset` 的系统和自定义导出都需要独立、尚不存在的本地输出 URL；重试时也应使用新路径并重新设置裁剪区间。
+
+| 需求 | 选择 | 结果 |
+| --- | --- | --- |
+| 保留 Photos 原件字节 | `PHAsset` 原件导出 | 不转码，不应用相册编辑 |
+| 只换容器，现有码流兼容 | `AVAssetExportPresetPassthrough` | 尽量直通，不会把 HEVC 自动转换为 H.264 |
+| 由系统完成高质量转码 | `AVAssetExportPresetHighestQuality` | 系统决定输出尺寸、帧率和码率 |
+| 按源显示尺寸转 H.264、加水印 | `ps_defaultVideoSettings` | 按标称帧率配置，不主动缩小 |
+| 控制尺寸和目标视频码率 | `ps_defaultVideoCompressSettings:` | H.264 High + CABAC，最长边不超过 960 |
+
+### 系统导出
 
 ```objc
 [asset ps_exportSessionWithPreset:AVAssetExportPresetHighestQuality
     configure:^(AVAssetExportSession *session) {
         session.outputURL = outputURL;
         session.outputFileType = AVFileTypeMPEG4;
+        session.shouldOptimizeForNetworkUse = YES;
     } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
         if (status == AVAssetExportSessionStatusCompleted) {
-            // Use url on the main queue.
+            // 如上传协议要求 H.264，可用输出 AVURLAsset 的 ps_isVideoCodecH264 核实。
+        } else if (status == AVAssetExportSessionStatusFailed) {
+            // 处理 error。取消不进入此分支。
         }
     }];
-
-// Cancel the current exports when needed.
-[asset ps_cancelSystemExport];
-```
-
-The custom form has the same completion and cancellation contract:
-
-```objc
-[asset ps_exportSessionWithConfiguration:
-    ^(PSAVAssetExportSession *session) {
-        session.outputURL = outputURL;
-        // Configure video/audio inputs or handlers here.
-    } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
-        // Runs asynchronously on the main queue.
-    }];
-[asset ps_cancelCustomExport];
 ```
 
 ### 视频转码、压缩和水印配置
 
-选择原文件且无需修改格式或编辑时，直接使用可访问的源文件，或使用上文的 Photos 原始资源导出接口。源文件 URL 的有效期由提供者决定，不能保证 Photos 返回的 URL 永久可用。容器需要改变但编码兼容时，可尝试系统 `AVAssetExportPresetPassthrough`。需要转换编码时，`AVAssetExportPresetHighestQuality` 不保证指定输出编码；上传要求 H.264 时须检查导出视频轨道的实际编码。
-
-下面的配置用于自定义 H.264 导出。高质量配置适用于兼容转码和水印；压缩配置一次计算、一次导出，最长边不超过 960。`compression` 是连续码率系数，例如 `0.375` 使用基础视频码率预算的 37.5%，不是文件大小百分比。`1.0` 使用源帧率，其他系数的目标帧率最高 30 fps。默认合成在目标帧率与源标称帧率相同时沿用源轨时间戳。压缩配置自动读取本地文件大小，并根据是否存在音轨和默认音频设置计算预算；无法读取文件大小时按轨道信息估算。如果使用自定义音频设置，实际音频码率可能与预算不同。先加载素材的轨道与时长，配置方法可能因轨道信息无效而返回 `nil`，调用方应处理该情况，不能将 `nil` 当作可用的编码配置。
+先加载素材的轨道和时长。无视频轨道、显示尺寸或标称帧率无效时，两个视频配置方法都可能返回 `nil`。示例中的 `0.8` 是调用方选择的系数，不是库默认值。
 
 ```objc
-// asset 为已加载轨道与时长的 AVURLAsset；outputURL 是不存在的本地文件。
-BOOL compress = NO; // 用户选择压缩时设为 YES
-BOOL hasAudio = [asset tracksWithMediaType:AVMediaTypeAudio].count > 0;
-NSDictionary *videoSettings = compress
-    ? [asset ps_defaultVideoCompressSettings:1.0] // 可传业务配置的压缩系数
-    : [asset ps_defaultVideoSettings];
-if (!videoSettings) {
-    // 报告素材的轨道信息不可用。
+NSDictionary *settings = [asset ps_defaultVideoCompressSettings:0.8];
+if (!settings) {
+    // 提示配置不可用，不启动本次导出。
     return;
 }
 
@@ -124,131 +168,60 @@ if (!videoSettings) {
     session.outputURL = outputURL;
     session.outputFileType = AVFileTypeMPEG4;
     session.shouldOptimizeForNetworkUse = YES;
-    session.videoSettings = videoSettings;
+    session.videoSettings = settings;
     session.videoInputSettings = [asset ps_defaultVideoInputSettings];
-    if (hasAudio) session.audioSettings = [asset ps_defaultAudioSettings];
-    // 有水印时设置 session.videoComposition；尺寸须与 videoSettings 一致。
+    if (asset.ps_audioAssetTrack) session.audioSettings = [asset ps_defaultAudioSettings];
 } completion:^(AVAssetExportSessionStatus status, NSURL *url, NSError *error) {
     if (status == AVAssetExportSessionStatusCompleted) {
-        // 使用 url；文件大小判断属于调用方业务，不影响导出成功状态。
+        // 检查成片和业务大小限制，再决定是否上传。
     } else if (status == AVAssetExportSessionStatusFailed) {
-        // 根据业务决定是否尝试系统导出或 LowQuality 兜底。
+        // 处理 error，库不会自动改用低质量预设。
     }
 }];
 ```
 
-压缩使用 H.264 High + CABAC。基础视频码率取文件及轨道估算值与 `输出像素数 × 目标帧率 × 0.35` 中的较大值，再乘有限正数 `compression`，最低为 100 kbps。质量下限优先于文件预算，输出可能大于源文件；导出成功时正常返回，不自动重试或删除。原视频展示大小应继续取源文件大小，兼容转码后变大的处理交由业务层决定。不要使用压缩配置进行原视频兼容转码或高质量水印。
+**原尺寸转码**：把上例的配置改为 `[asset ps_defaultVideoSettings]`。目标视频码率取有效源码率与 `源显示像素数 × 标称帧率 × 0.12` 的较大值。重新编码有损，文件可能变大。
 
-`ps_defaultVideoSettings` 现在返回高质量 H.264 配置，返回值可为 `nil`，使用前须检查；它与旧版默认配置的尺寸、码率和画质策略不同。公开的 `ps_videoCompressSettings:averageBitRate:normalFrameRate:` 已移除：常规压缩可改用 `ps_defaultVideoCompressSettings:`，需要指定尺寸、码率或帧率时，自行构造符合 AVFoundation 要求的 `session.videoSettings` 字典，例如设置 `AVVideoCodecKey`、`AVVideoWidthKey`、`AVVideoHeightKey` 和 `AVVideoCompressionPropertiesKey`，并按需配置码率与帧率；尺寸、编码参数及 composition 画布必须相互兼容。
+**压缩**：`compression` 必须是有限正数；`0` 返回 `nil`。`1.0` 表示使用完整基础预算和源标称帧率，仍会缩放，不是原文件直传。其他系数的目标帧率最高为 30 fps。`0.375` 等小数按实际值计算，不是输出文件占原片的比例。
 
-有音轨且需要默认 AAC 转码时，显式设置 `session.audioSettings = [asset ps_defaultAudioSettings]`；默认配置为 AAC、双声道、44.1 kHz、128 kbps。需要其他音频格式或参数时自行提供字典，`nil` 不等同于默认 AAC 配置。`ps_defaultVideoInputSettings` 指定 32 位 BGRA 像素格式，像素处理回调应按实际格式和行字节数访问缓冲区；自定义输入格式时，处理代码和输出缓冲区必须与之匹配。BGRA 可能增加内存和转换开销，也不保证保留 HDR。
+1. 按显示尺寸等比缩小，最长边不超过 960，不放大，宽高向下取偶数。目标帧率等于源标称帧率时，默认合成使用源视频轨道提供帧时序；变帧率素材的实际平均帧率可能不同。
+2. 参考码率为 `源视频码率 × 目标面积 / 源面积 × 目标帧率 / 源帧率`。本地文件大小与时长可用时，再与 `文件字节数 × 8 / 时长秒数 × 0.9 − 音频预留` 取较小值。有音轨时按默认 128000 bps 预留，无音轨不预留。
+3. 基础码率取参考值和 `目标像素数 × 目标帧率 × 0.35` 的较大值。源码率无效时使用后者。乘 `compression` 后限制在 `100000` 至 `INT32_MAX` bps，向上取整。质量下限优先于文件预算，实际大小不保证小于原片。
 
-水印需要重新编码，不可能保证逐像素无损；高质量配置不主动缩小视频或限制标称帧率，但画质、色彩和文件大小仍取决于素材与编码器。创建 `AVVideoCompositionCoreAnimationTool` 时，使用 composition 的 `renderSize` 作为视频画布，以视频像素坐标确定水印位置和尺寸；`UIImage.size` 是点，需结合 `image.scale` 或 `CGImage` 像素尺寸确定目标大小。调用方提供的 composition 必须自行处理源视频旋转、帧时长和画布尺寸。HDR、广色域和可变帧率视频应单独验证，自定义 H.264/BGRA 路径不保证保留 HDR 或逐帧时间戳。
+**音频与颜色**：`ps_defaultAudioSettings` 显式配置 AAC、双声道、44.1 kHz、128 kbps；自定义音频参数不会自动改变压缩预算。多音轨且未设置 `audioMix` 时，仅排除有已启用替代轨道且替代轨道也在输入中的未启用音轨。`ps_defaultVideoInputSettings` 是读取端的 32 位 BGRA 中间格式，不是输出编码；处理像素时使用实际行字节数，单独验证 HDR、广色域和内存占用。
 
-例如，对已加载、含视频轨道的 `asset` 和具有 `CGImage` 的 `watermark`，可先创建以下 composition，再将其传给上面的 `session.videoComposition`：
+**水印**：使用原尺寸配置，在 `configure` 中设置 `session.videoComposition`。自定义合成需自行处理方向、帧时长和画布，使 `renderSize` 与输出设置一致。以下示例假设 `watermark` 是具有 `CGImage` 的 `UIImage`，以像素为单位放置水印：
 
 ```objc
 AVMutableVideoComposition *composition =
     [AVMutableVideoComposition videoCompositionWithPropertiesOfAsset:asset];
 CGSize size = composition.renderSize;
-CGFloat width = CGImageGetWidth(watermark.CGImage);
-CGFloat height = CGImageGetHeight(watermark.CGImage);
-if (size.width <= 0 || size.height <= 0 || width <= 0 || height <= 0) {
-    // 报告无效视频尺寸或水印图片。
-    return;
-}
-CGFloat scale = MIN(1.0, size.width / 4.0 / width);
-width *= scale;
-height *= scale;
+CGImageRef image = watermark.CGImage;
+if (!image || size.width <= 0 || size.height <= 0) return;
+CGFloat width = MIN(CGImageGetWidth(image), size.width / 4.0);
+CGFloat height = width * CGImageGetHeight(image) / CGImageGetWidth(image);
 CALayer *parent = [CALayer layer];
 CALayer *video = [CALayer layer];
 CALayer *overlay = [CALayer layer];
-parent.frame = CGRectMake(0, 0, size.width, size.height);
+parent.frame = (CGRect){CGPointZero, size};
 video.frame = parent.bounds;
-overlay.contents = (__bridge id)watermark.CGImage;
+overlay.contents = (__bridge id)image;
 overlay.frame = CGRectMake(MAX(0, size.width - width - 20), 8, width, height);
 [parent addSublayer:video];
 [parent addSublayer:overlay];
 composition.animationTool = [AVVideoCompositionCoreAnimationTool
-    videoCompositionCoreAnimationToolWithPostProcessingAsVideoLayer:video
-                                                           inLayer:parent];
-// 在 configure 块中设置 session.videoComposition = composition。
+    videoCompositionCoreAnimationToolWithPostProcessingAsVideoLayer:video inLayer:parent];
+// 在自定义导出的 configure 块中设置 session.videoComposition = composition。
 ```
 
-The former `AVAsset` convenience export methods and `aSession` and `pSession` properties have been removed. Use `ps_cancelAllExport` to request cancellation of both asset exports, or the individual cancellation methods for one type. The completion reports cancellation and always runs asynchronously on the main queue. `PSExportResult` has been replaced by `AVAssetExportSessionStatus`. Direct `PSAVAssetExportSession` APIs retain their own cancellation contracts.
+### 回调与取消
 
-## Migration
+`AVAsset` 两个导出入口创建并启动会话。`configure` 同步执行，只设置参数，不自行启动或取消。`completion` 在主队列异步执行一次：成功提供 URL，失败提供错误，取消时两者均为 `nil`。以 `status` 判断终态，不要以进度判断成功。
 
-从 `0.4.0` 升级到 `0.5.0`，请参阅 [迁移指南](MIGRATION.md)。
+同一 `AVAsset` 分别管理系统导出和自定义导出。同类新请求取消旧请求，两类互不替换。`ps_cancelSystemExport`、`ps_cancelCustomExport` 分别取消对应任务；`ps_cancelAllExport` 只取消调用时取得的两类任务，不影响之后启动的任务或截图。可以从任意队列重复请求取消，底层读取阻塞时可能延迟完成。
 
-### Async Callback Renames
+直接使用 [PSAVAssetExportSession](PSPhotos/AVMedia/PSAVAssetExportSession.h) 时，每个实例只启动一次，完成、进度及像素处理回调在串行导出队列执行。`pixelBufferHandler` 优先于 delegate，`elapsedTime` 从导出区间起点计算。不同层级的取消通知见[迁移指南](MIGRATION.md#导出与取消)。
 
-The following public API changes are breaking: old selectors, property, and typedef have been removed without aliases. Callers must update and rebuild, including delegate implementations and selector checks. Class methods are marked with `+`.
+## 作者与许可
 
-| Old selector, property, or type | New selector, property, or type |
-| --- | --- |
-| `+requestAuthorization:` | `+requestAuthorizationWithCompletion:` |
-| `+saveImage:toAlbum:onCompletion:` | `+saveImage:toAlbum:completion:` |
-| `+saveImageData:isGIF:toAlbum:onCompletion:` | `+saveImageData:toAlbum:completion:` |
-| `+saveImageWithURL:toAlbum:onCompletion:` | `+saveImageWithURL:toAlbum:completion:` |
-| `+saveVideoWithURL:onCompletion:` | `+saveVideoWithURL:completion:` |
-| `+saveVideoWithURL:toAlbum:onCompletion:` | `+saveVideoWithURL:toAlbum:completion:` |
-| `+saveVideoWithURL:shouldMoveFile:toAlbum:onCompletion:` | `+saveVideoWithURL:shouldMoveFile:toAlbum:completion:` |
-| `ps_requestLocalAvailability:` | `ps_requestLocalAvailabilityWithCompletion:` |
-| `ps_requestImageWithOptions:targetSize:contentMode:onCompletion:` or `ps_requestImageWithOptions:targetSize:contentMode:resultHandler:` | `PHImageManager requestImageForAsset:targetSize:contentMode:options:resultHandler:` |
-| `ps_requestImageDataWithOptions:onCompletion:` | `ps_requestImageDataWithOptions:resultHandler:` |
-| `ps_requestPlayerItem:onCompletion:` or `ps_requestPlayerItemWithProgressHandler:resultHandler:` | `PHImageManager requestPlayerItemForVideo:options:resultHandler:` |
-| `ps_requestLivePhotoWithOptions:targetSize:contentMode:resultHandler:` | `PHImageManager requestLivePhotoForAsset:targetSize:contentMode:options:resultHandler:` |
-| `ps_requestVideoAsset:onCompletion:` or `ps_requestVideoAssetWithProgressHandler:resultHandler:` | `PHImageManager requestAVAssetForVideo:options:resultHandler:` |
-| `ps_requestImageWithSize:progressHandler:onCompletion:` | `ps_requestImageWithSize:progressHandler:resultHandler:` |
-| `ps_requestImageData:onCompletion:` | `ps_requestImageDataWithProgressHandler:resultHandler:` |
-| `ps_export:progressHandler:onCompletion:` (image) | `ps_exportImageDataToURL:progressHandler:completion:` |
-| `ps_export:onPrepare:onSuccess:onFailure:` or `ps_exportWithPreset:configure:success:failure:` (system video export) | `ps_exportSessionWithPreset:configure:completion:` |
-| `ps_export:onSuccess:onFailure:` or `ps_exportWithConfiguration:success:failure:` (custom video export) | `ps_exportSessionWithConfiguration:completion:` |
-| `aSession`, `pSession` | `ps_cancelSystemExport`, `ps_cancelCustomExport`, or `ps_cancelAllExport` on the asset |
-| `ps_cancelExport` | `ps_cancelAllExport` |
-| `PSExportResult` | `AVAssetExportSessionStatus` |
-| `+ps_exportAsset:presetName:onPrepare:onSuccess:onFailure:` | `+ps_exportAsset:presetName:configure:success:failure:` |
-| `+ps_exportAsset:onPrepare:onSuccess:onFailure:` | `+ps_exportAsset:configure:success:failure:` |
-| `PSAVAssetExportSession.processBlock` | `PSAVAssetExportSession.progressHandler` |
-| `PSAVExportSessionProcessBlock` | `PSAVExportSessionProgressHandler` |
-| `exportSession:didOutputPixelBuffer:presentationTime:` | `exportSession:processPixelBuffer:elapsedTime:` |
-
-Except for the AVAsset video export and screenshot changes described above, the renames preserve callback counts, timing, queues, cancellation and error behavior from the preceding implementation. Earlier releases may have different queue behavior. In particular:
-
-For the removed `ps_requestVideoAssetWithProgressHandler:resultHandler:` convenience method, call `PHImageManager requestAVAssetForVideo:options:resultHandler:` directly. Configure `PHVideoRequestOptions` with `networkAccessAllowed = YES` and `deliveryMode = PHVideoRequestOptionsDeliveryModeHighQualityFormat`; assign the progress handler to `progressHandler` when needed.
-
-For the removed image and Live Photo forwarding methods, create the corresponding options object and apply the same settings previously supplied in the options handler before calling `PHImageManager`. For the removed player-item method, configure `PHVideoRequestOptions` with network access enabled, high-quality delivery, and the original progress handler. Pass the asset, dimensions, content mode, and result handler to the corresponding system request; retain the returned request ID for `cancelImageRequest:`. `ps_requestImageDataWithOptions:resultHandler:` and `ps_requestImageWithSize:progressHandler:resultHandler:` remain available.
-
-- Photos image requests may deliver multiple results. Authorization can call back synchronously when the status is already determined; a system authorization request returns on the main queue. Resource request progress callbacks run on the Photos callback queue, and their `stop` pointer is valid only during the callback. Image data export progress is dispatched to the main queue.
-- For the AVAsset export methods, configuration runs inline and completion reports success, failure, or cancellation asynchronously on the main queue. The underlying custom session's completion runs once on its serial export queue, including cancellation; its progress and pixel-buffer callbacks use that queue too.
-- Image data export can omit its completion on cancellation. Existing request IDs and cancellation mechanisms retain their behavior.
-- The delegate's `elapsedTime` names the existing time relative to the start of the export range; its calculation is unchanged. `pixelBufferHandler` continues to take precedence over the delegate when both are set.
-
-`ps_requestImageDataForAsset:options:resultHandler:`, `exportAsynchronouslyWithCompletionHandler:`, `pixelBufferHandler` and its typedef retain their existing names.
-
-### Earlier Changes
-
-- `ps_coverImage` and `ps_screenshotAtTime:` remain available synchronously. For asynchronous screenshots, use `ps_screenshotAtTime:configure:completionHandler:` or `ps_screenshotsAtTimes:configure:completionHandler:` and cancel with `ps_cancelScreenshot`.
-- `ps_requestImageWithSize:progressHandler:resultHandler:` takes pixel dimensions directly. Convert view dimensions using the view's display scale before calling it, or pass `PHImageManagerMaximumSize`.
-- Replace the instance method `ps_isIniCloud` with `ps_requestLocalAvailabilityWithCompletion:`. This asynchronous, cancellable probe reads all required original resources without network access and returns a BOOL and an error. The `+ps_isIniCloud:` result-dictionary helper remains available.
-- The public `PHAsset` helpers `ps_fileName`, `ps_UTIString`, `ps_isPNG`, and `ps_isJPEG` remain available. They synchronously read Photos resource metadata as needed, which may affect the main thread; this metadata access does not guarantee a log. `ps_fileName` uses `filename` on iOS 27 and later and `originalFilename` on iOS 15 through 26, with an availability check. `ps_UTIString` reads the resource's content type identifier, and the PNG/JPEG helpers use that identifier with a filename-extension fallback. `ps_resourceWithType:` is public and returns exactly the first resource matching the requested type, or `nil` when none matches. The `ps_isGIF` and `ps_isVideo` APIs remain available.
-- Resource request progress callbacks run on the Photos callback queue. The `stop` pointer is valid only during that callback; dispatch UI updates to the main queue.
-- `ps_checkAssetPlayable:` has been removed.
-
-## Installation
-
-PSPhotos is available through [CocoaPods](https://cocoapods.org). To install
-it, simply add the following line to your Podfile:
-
-```ruby
-pod 'PSPhotos'
-```
-
-## Author
-
-zisu, zisulwl@163.com
-
-## License
-
-PSPhotos is available under the MIT license. See the LICENSE file for more info.
+zisu，zisulwl@163.com。采用 [MIT 许可证](LICENSE)。
