@@ -26,8 +26,11 @@ typedef void (^PSExportCompletion)(AVAssetExportSessionStatus status, NSURL *_Nu
 /// 创建并启动自定义导出。同一 asset 的新自定义导出会取消旧请求；configure 同步执行，不得自行启动或取消 session。
 /// 完成回调始终异步派发到主队列，取消可能要等待底层导出进入终态；导出期间会保留 session。
 - (void)ps_exportSessionWithConfiguration:(void(^_Nullable)(PSAVAssetExportSession *session))configure completion:(PSExportCompletion _Nullable)completion;
+/// 分别请求取消调用时的系统或自定义导出。可从任意队列重复调用。
 - (void)ps_cancelSystemExport;
 - (void)ps_cancelCustomExport;
+/// 在同一锁内取得两类导出任务快照并请求取消，不影响截图；之后安装的任务不受影响。
+- (void)ps_cancelAllExport;
 
 /// 自定义导出的视频读取配置，指定 32 位 BGRA 像素格式。
 /// 用于 PSAVAssetExportSession.videoInputSettings，适合逐帧像素处理及水印、压缩等转码场景；不是输出视频编码配置。
@@ -58,32 +61,25 @@ typedef void (^PSExportCompletion)(AVAssetExportSessionStatus status, NSURL *_Nu
 
 @interface AVAsset (PSAVImageGenerator)
 
-/// 生成指定的一系列时间的截图
-/// @param requestedTimes 时间数组
-/// configure 在调用线程同步执行，只能配置生成器，不得启动或取消生成。
-/// 逐帧结果异步派发到主队列；无效时间或空数组回调一次失败，取消的帧不回调。
-/// 同一 asset 的截图请求共用一个任务，新请求取消旧请求；已排队的结果仍可能交付。
-- (void)ps_generateImagesWithTimes:(NSArray<NSValue *> *)requestedTimes configure:(void(^_Nullable)(AVAssetImageGenerator *generator))configure success:(void(^_Nullable)(AVAssetImageGenerator *generator, UIImage *resultImage))success failure:(void(^_Nullable)(AVAssetImageGenerator *_Nullable generator, NSError *error))failure;
+/// 同步生成图片，失败返回 nil；可能阻塞调用线程，建议在后台调用。
+/// 每次使用独立生成器，不受 ps_cancelScreenshot 或其他截图请求影响，也不能通过该方法取消。
+/// 封面在视频时长至少一秒时取第一秒，否则取第零秒；应用首选轨道变换，时间容差为零。
+- (nullable UIImage *)ps_coverImage;
+- (nullable UIImage *)ps_screenshotAtTime:(CMTime)time;
 
-/// 视频超过一秒时取第一秒，否则取第零秒。应用首选轨道变换，时间容差为零。
-/// 在主队列异步完成一次，image 和 error 恰有一个非空。
-/// 可从任意队列调用 ps_cancelImageGeneration，重复调用无副作用。
-/// 取消先于结果生效时，error 为 NSCocoaErrorDomain / NSUserCancelledError。
-- (void)ps_coverImageWithCompletion:(void (^)(UIImage *_Nullable image, NSError *_Nullable error))completion;
+/// 按指定时间异步生成截图。configure 在调用线程同步执行，只能配置生成器。
+/// 单帧在 iOS 16 及以上使用 generateCGImageAsynchronouslyForTime，旧系统使用单元素批量接口。
+/// 完成回调始终派发到主队列且只调用一次；成功时 image 非空，失败或取消时 image 为空且 error 非空。
+/// 新的截图请求会取消同一 asset 的旧请求；取消错误为 NSCocoaErrorDomain / NSUserCancelledError。
+- (void)ps_screenshotAtTime:(CMTime)time configure:(void(^_Nullable)(AVAssetImageGenerator *generator))configure completionHandler:(void(^_Nullable)(UIImage *_Nullable image, NSError *_Nullable error))completionHandler;
 
-/// 按指定时间截图，应用首选轨道变换，时间容差为零。回调与取消契约同封面。
-- (void)ps_screenshotAtTime:(CMTime)time completion:(void (^)(UIImage *_Nullable image, NSError *_Nullable error))completion;
+/// 按指定时间逐帧异步生成截图。configure 在调用线程同步执行。
+/// 每个 requestedTime 恰好回调一次，回调始终在主队列；成功时 image 非空且 error 为空，失败或取消时 image 为空且 error 非空。
+/// 新请求或 ps_cancelScreenshot 会取消未完成的帧，并以 NSCocoaErrorDomain / NSUserCancelledError 回调这些帧。
+- (void)ps_screenshotsAtTimes:(NSArray<NSValue *> *)requestedTimes configure:(void(^_Nullable)(AVAssetImageGenerator *generator))configure completionHandler:(void(^_Nullable)(CMTime requestedTime, UIImage *_Nullable image, NSError *_Nullable error))completionHandler;
 
-/// maximumSize 为 CGSizeZero 时不限制尺寸，否则宽高均须为有限正数，单位为像素。
-/// 回调与取消契约同封面；无效参数异步返回错误。
-- (void)ps_coverImageWithMaximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *_Nullable image, NSError *_Nullable error))completion;
-- (void)ps_screenshotAtTime:(CMTime)time maximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *_Nullable image, NSError *_Nullable error))completion;
-
-/// 在 [start, start + duration) 内等间隔取 count 帧，第一帧为 start，按时间顺序返回。
-/// 区间必须在素材时长内，count 为 1...1000，采样时间必须能精确表示；尺寸规则同上。任一帧失败则整体失败。
-/// 主队列异步完成一次，取消契约同封面。
-- (void)ps_thumbnailsInTimeRange:(CMTimeRange)timeRange count:(NSUInteger)count maximumSize:(CGSize)maximumSize completion:(void (^)(NSArray<UIImage *> *_Nullable images, NSError *_Nullable error))completion;
-- (void)ps_cancelImageGeneration;
+/// 取消当前截图任务。重复调用无副作用；取消会为尚未回调的请求时间发送一次取消回调。
+- (void)ps_cancelScreenshot;
 
 @end
 

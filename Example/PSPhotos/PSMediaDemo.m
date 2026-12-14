@@ -84,7 +84,7 @@
     self.statusLabel.numberOfLines = 0;
     self.statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     [stack addArrangedSubview:self.statusLabel];
-    NSArray<NSString *> *titles = @[@"生成示例素材", @"保存图片", @"保存图片数据", @"保存图片文件", @"保存示例视频", @"视频封面", @"指定时间截图", @"批量截图", @"系统预设导出", @"自定义导出", @"取消当前操作", @"预览导出视频", @"保存导出视频", @"请求麦克风权限"];
+    NSArray<NSString *> *titles = @[@"生成示例素材", @"保存图片", @"保存图片数据", @"保存图片文件", @"保存示例视频", @"视频封面", @"指定时间截图", @"批量截图", @"系统预设导出", @"自定义导出", @"取消当前操作", @"预览导出视频", @"保存导出视频"];
     for (NSUInteger i = 0; i < titles.count; i++) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
         [button setTitle:titles[i] forState:UIControlStateNormal];
@@ -131,10 +131,9 @@
     self.operationToken = nil;
     [self.progressTimer invalidate];
     self.progressTimer = nil;
-    if (self.capturing) [self.asset ps_cancelImageGeneration];
+    if (self.capturing) [self.asset ps_cancelScreenshot];
     if (self.exporting) {
-        [self.asset ps_cancelSystemExport];
-        [self.asset ps_cancelCustomExport];
+        [self.asset ps_cancelAllExport];
     }
     for (UIView *view in self.framesStack.arrangedSubviews) {
         if ([view isKindOfClass:UILabel.class]) {
@@ -147,16 +146,6 @@
 - (void)action:(UIButton *)button
 {
     [self.view endEditing:YES];
-    if (button.tag == 13) {
-        self.statusLabel.text = @"正在请求麦克风权限…";
-        __weak typeof(self) weakSelf = self;
-        [AVAudioSession ps_requestMicrophonePermissionWithCompletion:^(PSMicrophonePermission permission) {
-            typeof(self) self = weakSelf;
-            if (!self || self.leaving) return;
-            self.statusLabel.text = permission == PSMicrophonePermissionGranted ? @"已获得麦克风权限。" : @"未获得麦克风权限，请在设置中允许访问。";
-        }];
-        return;
-    }
     if (button.tag == 10) {
         if (!self.busy) return;
         BOOL wasCapturing = self.capturing;
@@ -307,7 +296,7 @@
                 dispatch_async(dispatch_get_main_queue(), ^{ [self finish:error ? error.localizedDescription : @"已保存到系统图库；指定相册不可用时可能仅保存到图库。"]; });
             };
             if (kind == 1) [PhotosService saveImage:self.sampleImage toAlbum:album completion:completion];
-            else if (kind == 2) [PhotosService saveImageData:UIImagePNGRepresentation(self.sampleImage) isGIF:NO toAlbum:album completion:completion];
+            else if (kind == 2) [PhotosService saveImageData:UIImagePNGRepresentation(self.sampleImage) toAlbum:album completion:completion];
             else if (kind == 3) [PhotosService saveImageWithURL:url toAlbum:album completion:completion];
             else [PhotosService saveVideoWithURL:url shouldMoveFile:NO toAlbum:album completion:completion];
         });
@@ -343,38 +332,51 @@
             frameView.hidden = YES;
             [self.framesStack addArrangedSubview:frameView];
         }
-        [self captureTimes:times index:0 failures:0 token:operationToken];
+        NSMutableArray<NSValue *> *requestedTimes = [NSMutableArray arrayWithCapacity:times.count];
+        for (NSNumber *time in times) [requestedTimes addObject:[NSValue valueWithCMTime:CMTimeMakeWithSeconds(time.doubleValue, 600)]];
+        __block NSUInteger completed = 0;
+        __block NSUInteger failures = 0;
+        [self.asset ps_screenshotsAtTimes:requestedTimes configure:^(AVAssetImageGenerator *generator) {
+            generator.appliesPreferredTrackTransform = YES;
+            generator.requestedTimeToleranceBefore = kCMTimeZero;
+            generator.requestedTimeToleranceAfter = kCMTimeZero;
+        } completionHandler:^(CMTime requestedTime, UIImage *image, NSError *error) {
+            if (self.operationToken != operationToken) return;
+            NSUInteger index = [requestedTimes indexOfObjectPassingTest:^BOOL(NSValue *value, NSUInteger idx, BOOL *stop) {
+                return CMTimeCompare(value.CMTimeValue, requestedTime) == 0;
+            }];
+            if (index == NSNotFound) { [self finish:error.localizedDescription ?: @"批量截图失败。"]; return; }
+            UILabel *label = (UILabel *)self.framesStack.arrangedSubviews[index * 2];
+            UIImageView *frameView = (UIImageView *)self.framesStack.arrangedSubviews[index * 2 + 1];
+            if (image) {
+                frameView.image = image;
+                frameView.hidden = NO;
+                label.text = [NSString stringWithFormat:@"%.1f 秒：完成", times[index].doubleValue];
+            } else {
+                failures++;
+                label.text = [NSString stringWithFormat:@"%.1f 秒：%@", times[index].doubleValue, error.localizedDescription ?: @"截图失败"];
+            }
+            completed++;
+            self.statusLabel.text = [NSString stringWithFormat:@"批量截图 %lu/%lu，失败 %lu", (unsigned long)completed, (unsigned long)times.count, (unsigned long)failures];
+            if (completed == times.count) [self finish:self.statusLabel.text];
+        }];
+    } else if (kind == 5) {
+        AVAsset *asset = self.asset;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            UIImage *image = [asset ps_coverImage];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self.operationToken != operationToken) return;
+                if (image) self.imageView.image = image;
+                [self finish:image ? @"截图完成。" : @"封面生成失败。"];
+            });
+        });
     } else {
-        void (^completion)(UIImage *, NSError *) = ^(UIImage *image, NSError *error) {
+        [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) configure:nil completionHandler:^(UIImage *image, NSError *error) {
             if (self.operationToken != operationToken) return;
             if (image) self.imageView.image = image;
             [self finish:error ? error.localizedDescription : @"截图完成。"];
-        };
-        if (kind == 5) [self.asset ps_coverImageWithCompletion:completion];
-        else [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) completion:completion];
+        }];
     }
-}
-
-- (void)captureTimes:(NSArray<NSNumber *> *)times index:(NSUInteger)index failures:(NSUInteger)failures token:(NSObject *)token
-{
-    double seconds = times[index].doubleValue;
-    [self.asset ps_screenshotAtTime:CMTimeMakeWithSeconds(seconds, 600) completion:^(UIImage *image, NSError *error) {
-        if (self.operationToken != token) return;
-        UILabel *label = (UILabel *)self.framesStack.arrangedSubviews[index * 2];
-        UIImageView *frameView = (UIImageView *)self.framesStack.arrangedSubviews[index * 2 + 1];
-        if (image) {
-            frameView.image = image;
-            frameView.hidden = NO;
-            label.text = [NSString stringWithFormat:@"%.1f 秒：完成", seconds];
-        } else {
-            label.text = [NSString stringWithFormat:@"%.1f 秒：%@", seconds, error.localizedDescription ?: @"截图失败"];
-        }
-        NSUInteger completed = index + 1;
-        NSUInteger failureCount = failures + (image ? 0 : 1);
-        self.statusLabel.text = [NSString stringWithFormat:@"批量截图 %lu/%lu，失败 %lu", (unsigned long)completed, (unsigned long)times.count, (unsigned long)failureCount];
-        if (completed == times.count) [self finish:self.statusLabel.text];
-        else [self captureTimes:times index:completed failures:failureCount token:token];
-    }];
 }
 
 - (void)exportCustom:(BOOL)custom

@@ -16,23 +16,32 @@
 #import <string.h>
 #import <objc/runtime.h>
 
-@interface PSImageGenerationRequest : NSObject
+@protocol PSCancellableTask <NSObject>
+- (void)cancel;
+@end
+
+@interface PSImageGenerationRequest : NSObject <PSCancellableTask>
 @property (nonatomic) BOOL cancelled;
 @property (nonatomic) BOOL finished;
 @property (nonatomic) BOOL starting;
 @property (nonatomic, strong) AVAssetImageGenerator *generator;
 @property (nonatomic, copy) dispatch_block_t cancelHandler;
 @property (nonatomic, copy) dispatch_block_t cleanup;
+@property (nonatomic, strong) NSMutableArray<NSValue *> *pendingTimes;
 - (void)cancel;
-- (BOOL)startGenerator:(AVAssetImageGenerator *)generator times:(NSArray<NSValue *> *)times result:(void (^)(AVAssetImageGenerator *, UIImage *, NSError *, AVAssetImageGeneratorResult, BOOL))result;
+- (BOOL)startGenerator:(AVAssetImageGenerator *)generator time:(CMTime)time result:(void (^)(UIImage *, NSError *))result;
+- (BOOL)startBatchGenerator:(AVAssetImageGenerator *)generator times:(NSArray<NSValue *> *)times result:(void (^)(CMTime, UIImage *, NSError *))result;
+- (NSUInteger)takeTimesMatching:(CMTime)time;
+- (BOOL)hasPendingTimes;
+- (NSArray<NSValue *> *)finishCancelledAndTakeTimes;
 - (BOOL)finishCancelled:(BOOL *)cancelled;
 @end
 
 static char PSSystemExportKey, PSCustomExportKey, PSImageGenerationKey;
 
-static void PSInstallTask(AVAsset *asset, const void *key, id task)
+static void PSInstallTask(AVAsset *asset, const void *key, id<PSCancellableTask> task)
 {
-    id previous;
+    id<PSCancellableTask> previous;
     @synchronized (asset) {
         previous = objc_getAssociatedObject(asset, key);
         objc_setAssociatedObject(asset, key, task, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -52,14 +61,14 @@ static void PSClearTask(AVAsset *asset, const void *key, id task)
 
 static void PSCancelTask(AVAsset *asset, const void *key)
 {
-    id task;
+    id<PSCancellableTask> task;
     @synchronized (asset) {
         task = objc_getAssociatedObject(asset, key);
     }
     [task cancel];
 }
 
-@interface PSExportTask : NSObject
+@interface PSExportTask : NSObject <PSCancellableTask>
 @property (nonatomic) BOOL cancelled;
 @property (nonatomic) BOOL finished;
 @property (nonatomic) BOOL starting;
@@ -116,6 +125,13 @@ static void PSCancelTask(AVAsset *asset, const void *key)
     if (cleanup) cleanup();
     return YES;
 }
+
+- (BOOL)isCancelled
+{
+    @synchronized (self) {
+        return _cancelled;
+    }
+}
 @end
 
 static NSString *PSInvalidImageTimes(NSArray<NSValue *> *times)
@@ -130,24 +146,14 @@ static NSString *PSInvalidImageTimes(NSArray<NSValue *> *times)
     return invalidReason;
 }
 
-__attribute__((visibility("hidden"))) void PSGenerateImages(AVAssetImageGenerator *generator, NSArray<NSValue *> *times, void (^onResult)(AVAssetImageGenerator *, UIImage *, NSError *, AVAssetImageGeneratorResult, BOOL))
+static NSError *PSCancelledImageError(void)
 {
-    NSString *invalidReason = PSInvalidImageTimes(times);
-    if (invalidReason) {
-        NSError *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:EINVAL userInfo:@{NSLocalizedDescriptionKey: invalidReason}];
-        dispatch_async(dispatch_get_main_queue(), ^{ onResult(generator, nil, error, AVAssetImageGeneratorFailed, YES); });
-        return;
-    }
-    __block NSUInteger remaining = times.count;
-    [generator generateCGImagesAsynchronouslyForTimes:times completionHandler:^(CMTime requestedTime, CGImageRef image, CMTime actualTime, AVAssetImageGeneratorResult result, NSError *error) {
-        UIImage *resultImage = result == AVAssetImageGeneratorSucceeded && image ? [UIImage imageWithCGImage:image] : nil;
-        if (result == AVAssetImageGeneratorCancelled) {
-            error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
-        } else if (!resultImage && !error) {
-            error = [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorUnknown userInfo:@{NSLocalizedDescriptionKey: @"No image was generated."}];
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{ onResult(generator, resultImage, resultImage ? nil : error, result, --remaining == 0); });
-    }];
+    return [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
+}
+
+static NSError *PSImageGenerationError(void)
+{
+    return [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorUnknown userInfo:@{NSLocalizedDescriptionKey: @"No image was generated."}];
 }
 
 @implementation PSImageGenerationRequest
@@ -166,14 +172,41 @@ __attribute__((visibility("hidden"))) void PSGenerateImages(AVAssetImageGenerato
     if (handler) dispatch_async(dispatch_get_main_queue(), handler);
 }
 
-- (BOOL)startGenerator:(AVAssetImageGenerator *)generator times:(NSArray<NSValue *> *)times result:(void (^)(AVAssetImageGenerator *, UIImage *, NSError *, AVAssetImageGeneratorResult, BOOL))result
+- (BOOL)startGenerator:(AVAssetImageGenerator *)generator time:(CMTime)time result:(void (^)(UIImage *, NSError *))result
 {
     @synchronized (self) {
         if (_cancelled || _finished) return NO;
         _generator = generator;
         _starting = YES;
     }
-    PSGenerateImages(generator, times, result);
+    [generator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:time]] completionHandler:^(CMTime requestedTime, CGImageRef image, CMTime actualTime, AVAssetImageGeneratorResult resultValue, NSError *error) {
+        UIImage *resultImage = resultValue == AVAssetImageGeneratorSucceeded && image ? [UIImage imageWithCGImage:image] : nil;
+        if (resultValue == AVAssetImageGeneratorCancelled) error = PSCancelledImageError();
+        else if (!resultImage && !error) error = PSImageGenerationError();
+        dispatch_async(dispatch_get_main_queue(), ^{ result(resultImage, resultImage ? nil : error); });
+    }];
+    BOOL shouldCancel;
+    @synchronized (self) {
+        _starting = NO;
+        shouldCancel = _cancelled;
+    }
+    if (shouldCancel) [generator cancelAllCGImageGeneration];
+    return YES;
+}
+
+- (BOOL)startBatchGenerator:(AVAssetImageGenerator *)generator times:(NSArray<NSValue *> *)times result:(void (^)(CMTime, UIImage *, NSError *))result
+{
+    @synchronized (self) {
+        if (_cancelled || _finished) return NO;
+        _generator = generator;
+        _starting = YES;
+    }
+    [generator generateCGImagesAsynchronouslyForTimes:times completionHandler:^(CMTime requestedTime, CGImageRef image, CMTime actualTime, AVAssetImageGeneratorResult resultValue, NSError *error) {
+        UIImage *resultImage = resultValue == AVAssetImageGeneratorSucceeded && image ? [UIImage imageWithCGImage:image] : nil;
+        if (resultValue == AVAssetImageGeneratorCancelled) error = PSCancelledImageError();
+        else if (!resultImage && !error) error = PSImageGenerationError();
+        dispatch_async(dispatch_get_main_queue(), ^{ result(requestedTime, resultImage, resultImage ? nil : error); });
+    }];
     BOOL shouldCancel;
     @synchronized (self) {
         _starting = NO;
@@ -198,17 +231,54 @@ __attribute__((visibility("hidden"))) void PSGenerateImages(AVAssetImageGenerato
     if (cleanup) cleanup();
     return YES;
 }
+
+- (NSUInteger)takeTimesMatching:(CMTime)time
+{
+    NSUInteger count = 0;
+    @synchronized (self) {
+        if (_cancelled || _finished) return 0;
+        for (NSUInteger index = _pendingTimes.count; index > 0; index--) {
+            NSUInteger arrayIndex = index - 1;
+            NSValue *value = _pendingTimes[arrayIndex];
+            if (CMTimeCompare(value.CMTimeValue, time) == 0) {
+                [_pendingTimes removeObjectAtIndex:arrayIndex];
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+- (BOOL)hasPendingTimes
+{
+    @synchronized (self) {
+        return !_finished && _pendingTimes.count > 0;
+    }
+}
+
+- (NSArray<NSValue *> *)finishCancelledAndTakeTimes
+{
+    dispatch_block_t cleanup;
+    NSArray<NSValue *> *times;
+    @synchronized (self) {
+        if (_finished) return @[];
+        _finished = YES;
+        _cancelled = YES;
+        times = [_pendingTimes copy] ?: @[];
+        [_pendingTimes removeAllObjects];
+        _generator = nil;
+        _cancelHandler = nil;
+        cleanup = _cleanup;
+        _cleanup = nil;
+    }
+    if (cleanup) cleanup();
+    return times;
+}
 @end
 
 /// Dummy class for category
 @interface AVAsset_PSExport : NSObject @end
 @implementation AVAsset_PSExport @end
-
-static BOOL PSValidMaximumSize(CGSize size)
-{
-    return CGSizeEqualToSize(size, CGSizeZero) ||
-    (isfinite(size.width) && isfinite(size.height) && size.width > 0 && size.height > 0);
-}
 
 static NSError *PSImageParameterError(void)
 {
@@ -337,6 +407,18 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
 - (void)ps_cancelSystemExport { PSCancelTask(self, &PSSystemExportKey); }
 - (void)ps_cancelCustomExport { PSCancelTask(self, &PSCustomExportKey); }
 
+- (void)ps_cancelAllExport
+{
+    id<PSCancellableTask> systemTask;
+    id<PSCancellableTask> customTask;
+    @synchronized (self) {
+        systemTask = objc_getAssociatedObject(self, &PSSystemExportKey);
+        customTask = objc_getAssociatedObject(self, &PSCustomExportKey);
+    }
+    [systemTask cancel];
+    [customTask cancel];
+}
+
 - (NSDictionary *)ps_defaultVideoInputSettings
 {
     return @{
@@ -362,7 +444,7 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
     double frameRate = track.nominalFrameRate;
     if (!track || !isfinite(size.width) || !isfinite(size.height) || size.width < 1 || size.height < 1 ||
         !isfinite(frameRate) || frameRate < 1 || frameRate >= INT32_MAX) return nil;
-    
+
     double sourceRate = track.estimatedDataRate;
     if (!isfinite(sourceRate) || sourceRate < 0) sourceRate = 0;
     double bitRate = MAX(sourceRate, size.width * size.height * frameRate * 0.12);
@@ -382,16 +464,16 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
     if (!track || !isfinite(size.width) || !isfinite(size.height) || size.width < 2 || size.height < 2 ||
         !isfinite(frameRate) || frameRate < 1 || frameRate >= INT32_MAX ||
         !isfinite(compression) || compression <= 0) return nil;
-    
+
     double scale = MIN(1.0, 960.0 / MAX(size.width, size.height));
     CGSize target = CGSizeMake(MAX(2, floor(size.width * scale / 2) * 2),
                                MAX(2, floor(size.height * scale / 2) * 2));
     double targetFrameRate = MIN(frameRate, 30.0);
     double sourceRate = track.estimatedDataRate;
     double bitRate = isfinite(sourceRate) && sourceRate > 0
-    ? sourceRate * (target.width / size.width) * (target.height / size.height) * (targetFrameRate / frameRate) * 0.65
+    ? sourceRate * (target.width / size.width) * (target.height / size.height) * (targetFrameRate / frameRate)
     : target.width * target.height * targetFrameRate * 0.08;
-    
+
     NSNumber *sourceFileSize = nil;
     if ([self isKindOfClass:AVURLAsset.class]) {
         NSURL *url = ((AVURLAsset *)self).URL;
@@ -413,201 +495,132 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
 
 @implementation AVAsset (PSAVImageGenerator)
 
-- (void)ps_generateImagesWithTimes:(NSArray<NSValue *> *)requestedTimes configure:(void (^)(AVAssetImageGenerator * _Nonnull))configure success:(void (^)(AVAssetImageGenerator * _Nonnull, UIImage * _Nonnull))success failure:(void (^)(AVAssetImageGenerator * _Nullable, NSError * _Nonnull))failure
+- (UIImage *)ps_coverImage
+{
+    Float64 seconds = CMTimeGetSeconds(self.duration);
+    return [self ps_screenshotAtTime:isfinite(seconds) && seconds >= 1 ? CMTimeMake(1, 1) : kCMTimeZero];
+}
+
+- (UIImage *)ps_screenshotAtTime:(CMTime)time
+{
+    if (!CMTIME_IS_NUMERIC(time)) return nil;
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:self];
+    generator.requestedTimeToleranceBefore = kCMTimeZero;
+    generator.requestedTimeToleranceAfter = kCMTimeZero;
+    generator.appliesPreferredTrackTransform = YES;
+    CGImageRef image = [generator copyCGImageAtTime:time actualTime:NULL error:NULL];
+    if (!image) return nil;
+    UIImage *result = [UIImage imageWithCGImage:image];
+    CGImageRelease(image);
+    return result;
+}
+
+- (void)ps_screenshotAtTime:(CMTime)time configure:(void (^)(AVAssetImageGenerator *))configure completionHandler:(void (^)(UIImage *, NSError *))completionHandler
+{
+    PSImageGenerationRequest *request = [PSImageGenerationRequest new];
+    __weak AVAsset *asset = self;
+    __weak PSImageGenerationRequest *weakRequest = request;
+    request.cleanup = ^{ PSClearTask(asset, &PSImageGenerationKey, weakRequest); };
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:self];
+    request.cancelHandler = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if ([request finishCancelled:NULL] && completionHandler) {
+                completionHandler(nil, PSCancelledImageError());
+            }
+        });
+    };
+    PSInstallTask(self, &PSImageGenerationKey, request);
+    generator.requestedTimeToleranceBefore = kCMTimeZero;
+    generator.requestedTimeToleranceAfter = kCMTimeZero;
+    generator.appliesPreferredTrackTransform = YES;
+    if (configure) configure(generator);
+    if (!CMTIME_IS_NUMERIC(time)) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL cancelled = NO;
+            if ([request finishCancelled:&cancelled] && completionHandler) {
+                completionHandler(nil, cancelled ? PSCancelledImageError() : PSImageParameterError());
+            }
+        });
+        return;
+    }
+    [request startGenerator:generator time:time result:^(UIImage *image, NSError *error) {
+        BOOL cancelled = NO;
+        if ([request finishCancelled:&cancelled] && completionHandler) {
+            completionHandler(cancelled ? nil : image, cancelled ? [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil] : error);
+        }
+    }];
+}
+
+- (void)ps_screenshotsAtTimes:(NSArray<NSValue *> *)requestedTimes configure:(void (^)(AVAssetImageGenerator *))configure completionHandler:(void (^)(CMTime, UIImage *, NSError *))completionHandler
 {
     NSArray<NSValue *> *times = [requestedTimes copy];
     PSImageGenerationRequest *request = [PSImageGenerationRequest new];
     __weak AVAsset *asset = self;
     __weak PSImageGenerationRequest *weakRequest = request;
     request.cleanup = ^{ PSClearTask(asset, &PSImageGenerationKey, weakRequest); };
-    PSInstallTask(self, &PSImageGenerationKey, request);
     AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:self];
-    if (configure) configure(generator);
-    void (^resultHandler)(AVAssetImageGenerator *, UIImage *, NSError *, AVAssetImageGeneratorResult, BOOL) = ^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *error, AVAssetImageGeneratorResult result, BOOL finished) {
-        if (finished) [request finishCancelled:NULL];
-        if (image) {
-            if (success) success(imageGenerator, image);
-        } else if (failure && result != AVAssetImageGeneratorCancelled) {
-            failure(imageGenerator, error);
-        }
-    };
-    if (![request startGenerator:generator times:times result:resultHandler]) {
-        if (PSInvalidImageTimes(times)) PSGenerateImages(generator, times, resultHandler);
-        else [request finishCancelled:NULL];
-    }
-}
-
-- (void)ps_coverImageWithCompletion:(void (^)(UIImage *, NSError *))completion
-{
-    [self ps_requestImageAtTime:kCMTimeZero useCoverTime:YES maximumSize:CGSizeZero completion:completion];
-}
-
-- (void)ps_screenshotAtTime:(CMTime)time completion:(void (^)(UIImage *, NSError *))completion
-{
-    [self ps_requestImageAtTime:time useCoverTime:NO maximumSize:CGSizeZero completion:completion];
-}
-
-- (void)ps_coverImageWithMaximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
-{
-    [self ps_requestImageAtTime:kCMTimeZero useCoverTime:YES maximumSize:maximumSize completion:completion];
-}
-
-- (void)ps_screenshotAtTime:(CMTime)time maximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
-{
-    [self ps_requestImageAtTime:time useCoverTime:NO maximumSize:maximumSize completion:completion];
-}
-
-- (PSImageGenerationRequest *)ps_requestImageAtTime:(CMTime)time useCoverTime:(BOOL)useCoverTime maximumSize:(CGSize)maximumSize completion:(void (^)(UIImage *, NSError *))completion
-{
-    // Completion doubles as the pending state. All reads and writes are on the main queue.
-    __block void (^pendingCompletion)(UIImage *, NSError *) = [completion copy];
-    __block AVAssetImageGenerator *generator = nil;
-    PSImageGenerationRequest *state = [PSImageGenerationRequest new];
-    void (^finish)(UIImage *, NSError *) = ^(UIImage *image, NSError *error) {
-        BOOL cancelled = NO;
-        if (![state finishCancelled:&cancelled]) return;
-        if (cancelled) {
-            image = nil;
-            error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
-        }
-        void (^callback)(UIImage *, NSError *) = pendingCompletion;
-        pendingCompletion = nil;
-        generator = nil;
-        if (callback) {
-            callback(image, error);
-        }
-    };
-    void (^generate)(CMTime) = ^(CMTime requestedTime) {
-        if (!pendingCompletion) {
-            return;
-        }
-        if (!PSValidMaximumSize(maximumSize)) {
-            finish(nil, PSImageParameterError());
-            return;
-        }
-        generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:self];
-        generator.maximumSize = maximumSize;
-        generator.requestedTimeToleranceBefore = kCMTimeZero;
-        generator.requestedTimeToleranceAfter = kCMTimeZero;
-        generator.appliesPreferredTrackTransform = YES;
-        [state startGenerator:generator times:@[[NSValue valueWithCMTime:requestedTime]] result:^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *error, AVAssetImageGeneratorResult result, BOOL finished) {
-            finish(image, error);
-        }];
-    };
-    
-    state.cancelHandler = ^{ finish(nil, nil); };
-    __weak AVAsset *asset = self;
-    __weak PSImageGenerationRequest *weakState = state;
-    state.cleanup = ^{ PSClearTask(asset, &PSImageGenerationKey, weakState); };
-    PSInstallTask(self, &PSImageGenerationKey, state);
-    if (useCoverTime) {
-        NSString *durationKey = @"duration";
-        [self loadValuesAsynchronouslyForKeys:@[durationKey] completionHandler:^{
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (!pendingCompletion) {
-                    return;
-                }
-                NSError *error = nil;
-                if ([self statusOfValueForKey:durationKey error:&error] != AVKeyValueStatusLoaded) {
-                    finish(nil, error ?: [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorUnknown userInfo:@{NSLocalizedDescriptionKey: @"The asset duration could not be loaded."}]);
-                    return;
-                }
-                Float64 seconds = CMTimeGetSeconds(self.duration);
-                generate(seconds > 1 ? CMTimeMake(1, 1) : kCMTimeZero);
-            });
-        }];
-    } else {
+    request.pendingTimes = [times mutableCopy];
+    NSError *invalidError = PSInvalidImageTimes(times) ? PSImageParameterError() : nil;
+    request.cancelHandler = ^{
+        PSImageGenerationRequest *strongRequest = weakRequest;
         dispatch_async(dispatch_get_main_queue(), ^{
-            generate(time);
+            if (invalidError) {
+                if ([strongRequest finishCancelled:NULL] && completionHandler) completionHandler(kCMTimeInvalid, nil, PSCancelledImageError());
+                return;
+            }
+            NSArray<NSValue *> *remaining = [strongRequest finishCancelledAndTakeTimes];
+            if (remaining.count > 0) {
+                for (NSValue *value in remaining) {
+                    if (completionHandler) completionHandler(value.CMTimeValue, nil, PSCancelledImageError());
+                }
+            }
+        });
+    };
+    PSInstallTask(self, &PSImageGenerationKey, request);
+    if (configure) configure(generator);
+    if (invalidError) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL cancelled = NO;
+            if ([request finishCancelled:&cancelled] && completionHandler) {
+                completionHandler(kCMTimeInvalid, nil, cancelled ? PSCancelledImageError() : invalidError);
+            }
+        });
+        return;
+    }
+
+    NSMutableArray<NSValue *> *generatorTimes = [NSMutableArray arrayWithCapacity:times.count];
+    for (NSValue *value in times) {
+        BOOL duplicate = NO;
+        for (NSValue *existing in generatorTimes) {
+            if (CMTimeCompare(existing.CMTimeValue, value.CMTimeValue) == 0) {
+                duplicate = YES;
+                break;
+            }
+        }
+        if (!duplicate) [generatorTimes addObject:value];
+    }
+    void (^result)(CMTime, UIImage *, NSError *) = ^(CMTime requestedTime, UIImage *image, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSUInteger count = [request takeTimesMatching:requestedTime];
+            if (count == 0) return;
+            if (completionHandler) {
+                for (NSUInteger index = 0; index < count; index++) {
+                    completionHandler(requestedTime, image, error);
+                }
+            }
+            if (![request hasPendingTimes]) [request finishCancelled:NULL];
+        });
+    };
+    if (![request startBatchGenerator:generator times:generatorTimes result:result]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSArray<NSValue *> *remaining = [request finishCancelledAndTakeTimes];
+            for (NSValue *value in remaining) {
+                if (completionHandler) completionHandler(value.CMTimeValue, nil, PSCancelledImageError());
+            }
         });
     }
-    
-    return state;
 }
 
-- (void)ps_thumbnailsInTimeRange:(CMTimeRange)timeRange count:(NSUInteger)count maximumSize:(CGSize)maximumSize completion:(void (^)(NSArray<UIImage *> *, NSError *))completion
-{
-    __block void (^pending)(NSArray<UIImage *> *, NSError *) = [completion copy];
-    __block AVAssetImageGenerator *generator = nil;
-    PSImageGenerationRequest *state = [PSImageGenerationRequest new];
-    NSMutableArray<UIImage *> *images = [NSMutableArray array];
-    void (^finish)(NSArray<UIImage *> *, NSError *) = ^(NSArray<UIImage *> *result, NSError *error) {
-        BOOL cancelled = NO;
-        if (![state finishCancelled:&cancelled]) return;
-        if (cancelled) {
-            result = nil;
-            error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
-        }
-        void (^callback)(NSArray<UIImage *> *, NSError *) = pending;
-        pending = nil;
-        generator = nil;
-        if (callback) callback(result, error);
-    };
-    state.cancelHandler = ^{ finish(nil, nil); };
-    __weak AVAsset *asset = self;
-    __weak PSImageGenerationRequest *weakState = state;
-    state.cleanup = ^{ PSClearTask(asset, &PSImageGenerationKey, weakState); };
-    PSInstallTask(self, &PSImageGenerationKey, state);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (!pending) return;
-        CMTime end = CMTimeRangeGetEnd(timeRange);
-        if (!PSValidMaximumSize(maximumSize) || count == 0 || count > 1000 ||
-            !CMTIME_IS_NUMERIC(timeRange.start) || !CMTIME_IS_NUMERIC(timeRange.duration) ||
-            timeRange.start.epoch != 0 || timeRange.duration.epoch != 0 ||
-            CMTimeCompare(timeRange.start, kCMTimeZero) < 0 || CMTimeCompare(timeRange.duration, kCMTimeZero) <= 0 || !CMTIME_IS_NUMERIC(end)) {
-            finish(nil, PSImageParameterError());
-            return;
-        }
-        [self loadValuesAsynchronouslyForKeys:@[@"duration"] completionHandler:^{
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (!pending) return;
-                NSError *error = nil;
-                if ([self statusOfValueForKey:@"duration" error:&error] != AVKeyValueStatusLoaded) {
-                    finish(nil, error ?: PSImageParameterError());
-                    return;
-                }
-                CMTime duration = self.duration;
-                if (!CMTIME_IS_NUMERIC(duration) || duration.epoch != 0 || CMTimeCompare(end, duration) > 0) {
-                    finish(nil, PSImageParameterError());
-                    return;
-                }
-                generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:self];
-                generator.maximumSize = maximumSize;
-                generator.appliesPreferredTrackTransform = YES;
-                generator.requestedTimeToleranceBefore = kCMTimeZero;
-                generator.requestedTimeToleranceAfter = kCMTimeZero;
-                __block __weak void (^weakNext)(void) = nil;
-                void (^next)(void) = ^{
-                    if (!pending) return;
-                    if (images.count == count) {
-                        finish([images copy], nil);
-                        return;
-                    }
-                    CMTime offset = CMTimeMultiplyByRatio(timeRange.duration, (int32_t)images.count, (int32_t)count);
-                    CMTime time = CMTimeAdd(timeRange.start, offset);
-                    if (!CMTIME_IS_NUMERIC(time) || CMTIME_HAS_BEEN_ROUNDED(offset) || CMTIME_HAS_BEEN_ROUNDED(time) || CMTimeCompare(time, end) >= 0) {
-                        finish(nil, PSImageParameterError());
-                        return;
-                    }
-                    void (^advance)(void) = weakNext;
-                    [state startGenerator:generator times:@[[NSValue valueWithCMTime:time]] result:^(AVAssetImageGenerator *imageGenerator, UIImage *image, NSError *frameError, AVAssetImageGeneratorResult result, BOOL finished) {
-                        if (!pending) return;
-                        if (!image || frameError) {
-                            [generator cancelAllCGImageGeneration];
-                            finish(nil, frameError ?: PSImageParameterError());
-                            return;
-                        }
-                        [images addObject:image];
-                        if (advance) advance();
-                    }];
-                };
-                weakNext = next;
-                next();
-            });
-        }];
-    });
-}
-
-- (void)ps_cancelImageGeneration { PSCancelTask(self, &PSImageGenerationKey); }
+- (void)ps_cancelScreenshot { PSCancelTask(self, &PSImageGenerationKey); }
 
 @end

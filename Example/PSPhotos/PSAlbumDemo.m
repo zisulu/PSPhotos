@@ -396,7 +396,7 @@ static NSString *PSDemoResourceFilename(PHAssetResource *resource)
 @property (nonatomic, strong) UIProgressView *progressView;
 @property (nonatomic, strong) UIButton *loadButton;
 @property (nonatomic, strong) UIButton *cancelButton;
-@property (nonatomic, assign) PHAssetResourceDataRequestID availabilityID;
+@property (nonatomic, strong) PSAssetLocalAvailabilityTask *availabilityTask;
 @property (nonatomic, strong) PSDemoImageRequest *request;
 @property (nonatomic, assign) BOOL loading;
 @property (nonatomic, strong) UIButton *exportButton;
@@ -417,7 +417,7 @@ static NSString *PSDemoResourceFilename(PHAssetResource *resource)
 - (instancetype)initWithAsset:(PHAsset *)asset
 {
     self = [super initWithNibName:nil bundle:nil];
-    if (self) { _asset = asset; _availabilityID = PHInvalidAssetResourceDataRequestID; _exportDirectories = [NSMutableArray array]; }
+    if (self) { _asset = asset; _exportDirectories = [NSMutableArray array]; }
     return self;
 }
 - (void)viewDidLoad
@@ -507,18 +507,16 @@ static NSString *PSDemoResourceFilename(PHAssetResource *resource)
 }
 - (void)checkLocalAvailability
 {
-    if (self.availabilityID != PHInvalidAssetResourceDataRequestID) return;
+    if (self.availabilityTask) return;
     self.availabilityButton.enabled = NO;
-    self.availabilityLabel.text = @"本地可用性：正在检查当前版本";
+    self.availabilityLabel.text = @"本地可用性：正在检查原始资源";
     __weak typeof(self) weakSelf = self;
-    self.availabilityID = [self.asset ps_requestLocalAvailabilityWithCompletion:^(PSAssetLocalAvailability availability, NSError *error) {
+    self.availabilityTask = [self.asset ps_requestLocalAvailabilityWithCompletion:^(BOOL available, NSError *error) {
         typeof(self) self = weakSelf;
         if (!self || self.leaving) return;
-        self.availabilityID = PHInvalidAssetResourceDataRequestID;
+        self.availabilityTask = nil;
         self.availabilityButton.enabled = YES;
-        NSArray *labels = @[@"主资源可完整读取", @"主资源需要网络", @"检查失败", @"已取消"];
-        NSString *label = availability >= 0 && (NSUInteger)availability < labels.count ? labels[availability] : @"未知";
-        self.availabilityLabel.text = [NSString stringWithFormat:@"本地可用性：%@%@\n优先检查当前版本，不代表原始资源可离线导出。", label, error && availability == PSAssetLocalAvailabilityFailed ? [NSString stringWithFormat:@"（%@）", error.localizedDescription] : @""];
+        self.availabilityLabel.text = available ? @"本地可用性：原始资源可完整读取" : [NSString stringWithFormat:@"本地可用性：检查失败（%@）", error.localizedDescription];
     }];
 }
 - (void)startLoading
@@ -691,10 +689,8 @@ static NSString *PSDemoResourceFilename(PHAssetResource *resource)
         for (NSURL *directory in self.exportDirectories) {
             if (![directory isEqual:self.activeExportDirectory]) [[NSFileManager defaultManager] removeItemAtURL:directory error:nil];
         }
-        if (self.availabilityID != PHInvalidAssetResourceDataRequestID) {
-            [[PHAssetResourceManager defaultManager] cancelDataRequest:self.availabilityID];
-            self.availabilityID = PHInvalidAssetResourceDataRequestID;
-        }
+        [self.availabilityTask cancel];
+        self.availabilityTask = nil;
     }
 }
 @end

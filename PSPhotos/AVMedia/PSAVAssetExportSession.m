@@ -226,6 +226,21 @@ static NSError *PSExportError(NSString *message)
         }
     }
 
+    if (audioTracks.count > 1 && !self.audioMix) {
+        // A camera's disabled spatial track and its enabled fallback carry the same audio.
+        NSMutableArray<AVAssetTrack *> *mixTracks = [audioTracks mutableCopy];
+        for (AVAssetTrack *track in audioTracks) {
+            if (track.enabled) continue;
+            for (AVAssetTrack *fallback in [track associatedTracksOfType:AVTrackAssociationTypeAudioFallback]) {
+                if (fallback.enabled && [audioTracks containsObject:fallback]) {
+                    PSLog(@"Using enabled audio fallback %d for disabled track %d", fallback.trackID, track.trackID);
+                    [mixTracks removeObject:track];
+                    break;
+                }
+            }
+        }
+        audioTracks = mixTracks;
+    }
     if (audioTracks.count > 0) {
         self.audioOutput = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:audioTracks audioSettings:nil];
         self.audioOutput.audioTimePitchAlgorithm = self.audioTimePitchAlgorithm ?: AVAudioTimePitchAlgorithmSpectral;
@@ -352,6 +367,9 @@ static NSError *PSExportError(NSString *message)
             }
             CFRelease(sample);
             if (!appended) {
+                PSLog(@"%@ append failed at %.3fs, reader %ld, writer %ld, error %ld/%ld", video ? @"Video" : @"Audio",
+                      CMTimeGetSeconds(timestamp), (long)self.reader.status, (long)self.writer.status,
+                      (long)self.writer.error.code, (long)[(NSError *)self.writer.error.userInfo[NSUnderlyingErrorKey] code]);
                 [self failWithError:self.writer.error ?: self.reader.error ?: PSExportError(@"A media sample could not be written.")];
                 return;
             }

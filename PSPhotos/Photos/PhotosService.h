@@ -48,10 +48,9 @@ FOUNDATION_EXPORT NSString * const PSPhotoLibraryUsageDescriptionKey;
 
 /// 保存图片到指定相册，如果指定相册创建失败，则直接保存到系统相册
 /// @param imageData 图片元数据
-/// @param isGIF 是否为GIF
 /// @param albumName 相册名称，不传则只保存到相机胶卷
 /// @param completion 完成
-+ (void)saveImageData:(NSData *)imageData isGIF:(BOOL)isGIF toAlbum:(NSString *__nullable)albumName completion:(void (^__nullable)(NSError *__nullable error))completion;
++ (void)saveImageData:(NSData *)imageData toAlbum:(NSString *__nullable)albumName completion:(void (^__nullable)(NSError *__nullable error))completion;
 
 /// 保存图片到指定相册，如果指定相册创建失败，则直接保存到系统相册
 /// @param fileURL 图片的沙盒路径

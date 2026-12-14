@@ -13,12 +13,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-typedef NS_ENUM(NSInteger, PSAssetLocalAvailability) {
-    PSAssetLocalAvailabilityAvailable,
-    PSAssetLocalAvailabilityRequiresNetwork,
-    PSAssetLocalAvailabilityFailed,
-    PSAssetLocalAvailabilityCancelled,
-};
+@interface PSAssetLocalAvailabilityTask : NSObject
+/// 取消未完成的检查。取消后以 NSCocoaErrorDomain / NSUserCancelledError 完成。
+- (void)cancel;
+@end
 
 @interface PHAsset (PSExtends)
 
@@ -43,10 +41,10 @@ typedef NS_ENUM(NSInteger, PSAssetLocalAvailability) {
 /// 按资源类型返回该资源；资源不存在时返回 nil。调用时会按需同步读取系统 PHAssetResource，可能带来主线程性能影响。
 - (nullable PHAssetResource *)ps_resourceWithType:(PHAssetResourceType)type;
 
-/// 异步探测当前主媒体资源能否完整地从本地读取，不访问网络。Live Photo 仅探测静态图。
-/// 在主队列回调一次。系统请求返回的 error 原样传递。
-/// 使用 PHAssetResourceManager.defaultManager 的 cancelDataRequest: 取消；无可探测资源时返回无效请求 ID。
-- (PHAssetResourceDataRequestID)ps_requestLocalAvailabilityWithCompletion:(void (^)(PSAssetLocalAvailability availability, NSError *_Nullable error))completion;
+/// 不访问网络，完整读取原始图片或视频；Live Photo 同时检查原始图片和配对视频。
+/// 所有资源均可读取时返回 YES 和 nil；否则返回 NO 和错误，系统错误原样传递。
+/// 检查结果仅反映当时的状态，完成回调始终在主队列异步执行一次。
+- (PSAssetLocalAvailabilityTask *)ps_requestLocalAvailabilityWithCompletion:(void (^)(BOOL available, NSError *_Nullable error))completion;
 
 /// 导出原始视频资源，不包含编辑结果或调整数据。目标须为不存在的文件 URL，且父目录已存在。
 /// 返回的任务可用于取消；成功输出由调用方管理。允许网络访问时可能下载 iCloud 资源。

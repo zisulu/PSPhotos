@@ -272,7 +272,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
     }];
 }
 
-+ (void)saveImageData:(NSData *)imageData isGIF:(BOOL)isGIF toAlbum:(NSString *)albumName completion:(void (^)(NSError * _Nullable))completion
++ (void)saveImageData:(NSData *)imageData toAlbum:(NSString *)albumName completion:(void (^)(NSError * _Nullable))completion
 {
     if (!imageData || imageData.length == 0) {
         if (completion) {
@@ -288,7 +288,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
     /// request authorization
     [self requestAuthorizationWithCompletion:^(PHAuthorizationStatus status) {
         if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
-            [self _saveImageData:(NSData *)imageData isGIF:isGIF toAlbum:albumName onCompletion:completion];
+            [self _saveImageData:(NSData *)imageData toAlbum:albumName onCompletion:completion];
         } else if (status == PHAuthorizationStatusNotDetermined) {
             /// wait user authorized.
         } else {
@@ -304,7 +304,7 @@ static NSString *const kPhotosServiceDefaultCacheDirectory = @"PSPhotos";
     }];
 }
 
-+ (void)_saveImageData:(NSData *)imageData isGIF:(BOOL)isGIF toAlbum:(NSString *)albumName onCompletion:(void (^)(NSError *_Nullable))completion
++ (void)_saveImageData:(NSData *)imageData toAlbum:(NSString *)albumName onCompletion:(void (^)(NSError *_Nullable))completion
 {
     __weak typeof(self)wself = self;
     __block NSString *assetLocalIdentifier = nil;

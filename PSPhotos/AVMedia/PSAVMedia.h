@@ -13,7 +13,6 @@
 
 #import <PSPhotos/AVAsset+PSExtends.h>
 #import <PSPhotos/AVAsset+PSExport.h>
-#import <PSPhotos/AVAssetImageGenerator+PSExtends.h>
 #import <PSPhotos/AVPlayer+PSExtends.h>
 #import <PSPhotos/AVAudioSession+PSExtends.h>
 #import <PSPhotos/AVAssetExportSession+PSExtends.h>
@@ -24,7 +23,6 @@
 
 #import "AVAsset+PSExtends.h"
 #import "AVAsset+PSExport.h"
-#import "AVAssetImageGenerator+PSExtends.h"
 #import "AVPlayer+PSExtends.h"
 #import "AVAudioSession+PSExtends.h"
 #import "AVAssetExportSession+PSExtends.h"

@@ -16,6 +16,95 @@
 @interface PHAsset_PSExtends : NSObject @end
 @implementation PHAsset_PSExtends @end
 
+@interface PSAssetLocalAvailabilityTask ()
+@property (nonatomic, strong) dispatch_queue_t queue;
+@property (nonatomic, strong) PHAssetResourceManager *manager;
+@property (nonatomic, strong) NSMutableDictionary<NSUUID *, NSNumber *> *requests;
+@property (nonatomic, copy) void (^completion)(BOOL, NSError *);
+@property (nonatomic) NSUInteger remaining;
+@property (nonatomic) BOOL finished;
+- (instancetype)initWithAsset:(PHAsset *)asset manager:(PHAssetResourceManager *)manager resources:(nullable NSArray<PHAssetResource *> *)resources completion:(void (^)(BOOL, NSError *))completion;
+@end
+
+@implementation PSAssetLocalAvailabilityTask
+- (instancetype)initWithAsset:(PHAsset *)asset manager:(PHAssetResourceManager *)manager resources:(NSArray<PHAssetResource *> *)resources completion:(void (^)(BOOL, NSError *))completion
+{
+    self = [super init];
+    if (self) {
+        _queue = dispatch_queue_create("com.psphotos.local-availability", DISPATCH_QUEUE_SERIAL);
+        _manager = manager;
+        _requests = [NSMutableDictionary dictionary];
+        _completion = [completion copy];
+        dispatch_async(_queue, ^{
+            NSArray *all = resources ?: [PHAssetResource assetResourcesForAsset:asset];
+            NSArray *types;
+            if (asset.mediaType == PHAssetMediaTypeImage) {
+                types = (asset.mediaSubtypes & PHAssetMediaSubtypePhotoLive) ? @[@(PHAssetResourceTypePhoto), @(PHAssetResourceTypePairedVideo)] : @[@(PHAssetResourceTypePhoto)];
+            } else if (asset.mediaType == PHAssetMediaTypeVideo) {
+                types = @[@(PHAssetResourceTypeVideo)];
+            } else {
+                types = @[];
+            }
+            NSMutableArray *selected = [NSMutableArray array];
+            for (NSNumber *type in types) {
+                NSPredicate *predicate = [NSPredicate predicateWithBlock:^BOOL(PHAssetResource *resource, NSDictionary *bindings) {
+                    return resource.type == type.integerValue;
+                }];
+                NSArray *matches = [all filteredArrayUsingPredicate:predicate];
+                if (matches.count != 1) break;
+                [selected addObject:matches.firstObject];
+            }
+            if (!types.count || selected.count != types.count) {
+                [self finish:[NSError ps_errorWithMessage:@"缺少或存在多个原始媒体资源" code:PSErrorCodeInvalid]];
+                return;
+            }
+            self.remaining = selected.count;
+            PHAssetResourceRequestOptions *options = [PHAssetResourceRequestOptions new];
+            options.networkAccessAllowed = NO;
+            for (PHAssetResource *resource in selected) {
+                NSUUID *token = [NSUUID UUID];
+                PHAssetResourceDataRequestID requestID = [self.manager requestDataForAssetResource:resource options:options dataReceivedHandler:^(__unused NSData *data) {
+                } completionHandler:^(NSError *error) {
+                    dispatch_async(self.queue, ^{
+                        if (self.finished || !self.requests[token]) return;
+                        [self.requests removeObjectForKey:token];
+                        if (error) [self finish:error];
+                        else if (--self.remaining == 0) [self finish:nil];
+                    });
+                }];
+                if (requestID == PHInvalidAssetResourceDataRequestID) {
+                    [self finish:[NSError ps_errorWithMessage:@"无法启动原始资源读取" code:PSErrorCodeInvalid]];
+                    return;
+                }
+                self.requests[token] = @(requestID);
+            }
+        });
+    }
+    return self;
+}
+
+- (void)finish:(NSError *)error
+{
+    if (self.finished) return;
+    self.finished = YES;
+    for (NSNumber *request in self.requests.allValues) {
+        [self.manager cancelDataRequest:request.intValue];
+    }
+    [self.requests removeAllObjects];
+    self.manager = nil;
+    void (^completion)(BOOL, NSError *) = self.completion;
+    self.completion = nil;
+    dispatch_async(dispatch_get_main_queue(), ^{ completion(error == nil, error); });
+}
+
+- (void)cancel
+{
+    dispatch_async(self.queue, ^{
+        [self finish:[NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]];
+    });
+}
+@end
+
 @implementation PHAsset (PSExtends)
 
 - (nullable PHAssetResource *)ps_primaryResourcePreferCurrent:(BOOL)preferCurrent
@@ -107,34 +196,9 @@
     return resource.uniformTypeIdentifier;
 }
 
-- (PHAssetResourceDataRequestID)ps_requestLocalAvailabilityWithCompletion:(void (^)(PSAssetLocalAvailability, NSError * _Nullable))completion
+- (PSAssetLocalAvailabilityTask *)ps_requestLocalAvailabilityWithCompletion:(void (^)(BOOL, NSError * _Nullable))completion
 {
-    PHAssetResource *resource = [self ps_primaryResourcePreferCurrent:YES];
-    if (!resource) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSError *error = [NSError ps_errorWithMessage:@"没有可读取的主媒体资源" code:PSErrorCodeInvalid];
-            completion(PSAssetLocalAvailabilityFailed, error);
-        });
-        return PHInvalidAssetResourceDataRequestID;
-    }
-
-    PHAssetResourceRequestOptions *options = [[PHAssetResourceRequestOptions alloc] init];
-    options.networkAccessAllowed = NO;
-    return [[PHAssetResourceManager defaultManager] requestDataForAssetResource:resource options:options dataReceivedHandler:^(__unused NSData *data) {
-        // 探测只关注是否完整读取，不累积媒体数据。
-    } completionHandler:^(NSError *error) {
-        PSAssetLocalAvailability availability = error ? PSAssetLocalAvailabilityFailed : PSAssetLocalAvailabilityAvailable;
-        if ([error.domain isEqualToString:PHPhotosErrorDomain]) {
-            if (error.code == PHPhotosErrorNetworkAccessRequired) {
-                availability = PSAssetLocalAvailabilityRequiresNetwork;
-            } else if (error.code == PHPhotosErrorUserCancelled) {
-                availability = PSAssetLocalAvailabilityCancelled;
-            }
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            completion(availability, error);
-        });
-    }];
+    return [[PSAssetLocalAvailabilityTask alloc] initWithAsset:self manager:[PHAssetResourceManager defaultManager] resources:nil completion:completion];
 }
 
 - (PSAssetResourceExportTask *)ps_exportOriginalVideoToURL:(NSURL *)destinationURL
