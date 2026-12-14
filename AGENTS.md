@@ -9,16 +9,16 @@
 | `PSPhotos/Photos/` | 相册授权、资源读取、相册查询及图片和视频保存。公共入口是 `PSPhotos.h`，服务入口是 `PhotosService.{h,m}`。 |
 | `PSPhotos/AVMedia/` | AVFoundation、MediaPlayer 和 AVKit 的分类及自定义导出会话 `PSAVAssetExportSession`。公共入口是 `PSAVMedia.h`。 |
 | `PSPhotos/PSDefines.h` | 公用错误枚举 `PSErrorCode` 和调试日志宏 `PSLog`。 |
-| `PSPhotos.podspec`、`PSPhotosPrivate.podspec` | 两个发布规格共用源码。默认子规格 `Photos` 依赖同一 Pod 的 `AVMedia`，`AVMedia` 可单独使用。 |
+| `PSPhotos.podspec` | 默认子规格 `Photos` 依赖同一 Pod 的 `AVMedia`，`AVMedia` 可单独使用。 |
 | `Example/PSPhotos/` | 示例 app 的 Objective-C 源码、`PSPhotos-Info.plist` 和 `PSPhotos-Prefix.pch`。 |
 | `Example/PSPhotos/Base.lproj/` | `Main.storyboard` 和 `LaunchScreen.storyboard`。 |
-| `Example/PSPhotos/Images.xcassets/`、`Example/PSPhotos/en.lproj/` | app 图标配置和英文 `InfoPlist.strings`。两个 podspec 均未声明独立资源包。 |
+| `Example/PSPhotos/Images.xcassets/`、`Example/PSPhotos/en.lproj/` | app 图标配置和英文 `InfoPlist.strings`。podspec 未声明独立资源包。 |
 | `Example/Tests/` | Objective-C XCTest，包括 `Tests.m`、`Tests-Info.plist`、`Tests-Prefix.pch` 和 `en.lproj/InfoPlist.strings`。 |
 | `Example/PSPhotos.xcworkspace`、`Example/PSPhotos.xcodeproj` | 工作区、示例及测试 target、共享 scheme `PSPhotos-Example`。 |
 | `Example/Podfile`、`Example/Podfile.lock`、`Example/Pods/` | 示例依赖定义、锁文件和已纳入版本控制的 CocoaPods 生成物。 |
 | `README.md` | 安装要求和公开接口迁移说明。 |
 
-`PSPhotos_Tests` 由 `PSPhotos_Example` 宿主运行。新增示例源码、测试文件或资源时，检查 `Example/PSPhotos.xcodeproj` 的 target membership 及相关构建阶段。库的源码收集规则见两个 podspec 中的 `source_files`。
+`PSPhotos_Tests` 由 `PSPhotos_Example` 宿主运行。新增示例源码、测试文件或资源时，检查 `Example/PSPhotos.xcodeproj` 的 target membership 及相关构建阶段。库的源码收集规则见 `PSPhotos.podspec` 中的 `source_files`。
 
 ## 环境与构建
 
@@ -46,16 +46,14 @@ xcodebuild build -workspace Example/PSPhotos.xcworkspace \
   -configuration Debug CODE_SIGNING_ALLOWED=NO
 ```
 
-两个 podspec、Podfile 和示例工程的最低部署目标均为 iOS `15.0`，使用 Xcode 27 构建。
+`PSPhotos.podspec`、Podfile 和示例工程的最低部署目标均为 iOS `15.0`，使用 Xcode 27 构建。
 
 ## Lint 与静态分析
 
-CocoaPods lint 验证规格和打包编译。显式传入 podspec，便于区分两个发布规格。
+CocoaPods lint 验证规格和打包编译。
 
 ```sh
 pod lib lint PSPhotos.podspec --allow-warnings --skip-tests
-# 私有规格受影响时也检查它
-pod lib lint PSPhotosPrivate.podspec --allow-warnings --skip-tests
 ```
 
 排查单个子规格时可附加 `--subspec=AVMedia`。`--skip-tests` 适用于规格验证，示例 XCTest 由下节命令单独运行。
@@ -129,6 +127,6 @@ xcodebuild test -workspace Example/PSPhotos.xcworkspace \
 ## 协作与交付
 
 - 修改从 `PSPhotos/`、示例源码或测试源文件入手。依赖变更由 `Example/Podfile` 和根 podspec 驱动，`Example/Pods/` 和 `_Pods.xcodeproj` 属于生成集成。
-- 修改源码收集规则、系统框架依赖或最低系统版本时，检查两个 podspec 和受影响的示例配置。部署目标升级应作为明确的兼容性变更处理。
-- 改动公开接口时检查对应的头文件、实现、示例调用及两个发布规格。保留调用方依赖的错误码和回调行为，除非任务明确要求改变。
+- 修改源码收集规则、系统框架依赖或最低系统版本时，检查 `PSPhotos.podspec` 和受影响的示例配置。部署目标升级应作为明确的兼容性变更处理。
+- 改动公开接口时检查对应的头文件、实现、示例调用及 `PSPhotos.podspec`。保留调用方依赖的错误码和回调行为，除非任务明确要求改变。
 - 根据改动运行最相关的构建、lint 或 XCTest。交付时写明实际执行的命令、结果以及验证限制。
