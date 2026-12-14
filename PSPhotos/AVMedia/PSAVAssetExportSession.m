@@ -411,6 +411,10 @@ static NSError *PSExportError(NSString *message)
         trackFrameRate = 30;
     }
     composition.frameDuration = CMTimeMakeWithSeconds(1.0 / trackFrameRate, 600000);
+    // Preserve sample timing when no frame-rate conversion was requested.
+    if (trackFrameRate == videoTrack.nominalFrameRate) {
+        composition.sourceTrackIDForFrameTiming = videoTrack.trackID;
+    }
     CGSize targetSize = CGSizeMake([settings[AVVideoWidthKey] floatValue], [settings[AVVideoHeightKey] floatValue]);
     CGSize naturalSize = videoTrack.naturalSize;
     CGAffineTransform transform = videoTrack.preferredTransform;

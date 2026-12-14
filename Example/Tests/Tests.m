@@ -453,6 +453,11 @@ static NSDictionary *PSVideoTestSettings(CGSize size)
 
 - (AVURLAsset *)makeVideoFixture
 {
+    return [self makeVideoFixtureWithFrameDuration:kCMTimeInvalid variable:NO];
+}
+
+- (AVURLAsset *)makeVideoFixtureWithFrameDuration:(CMTime)duration variable:(BOOL)variable
+{
     NSURL *url = [self temporaryMovieURL];
     NSError *error = nil;
     AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeQuickTimeMovie error:&error];
@@ -466,6 +471,7 @@ static NSDictionary *PSVideoTestSettings(CGSize size)
         AVVideoWidthKey: @(PSFixtureSize),
         AVVideoHeightKey: @(PSFixtureSize)
     }];
+    if (CMTIME_IS_NUMERIC(duration)) input.mediaTimeScale = duration.timescale;
     AVAssetWriterInputPixelBufferAdaptor *adaptor = [AVAssetWriterInputPixelBufferAdaptor
         assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:@{
             (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
@@ -510,8 +516,19 @@ static NSDictionary *PSVideoTestSettings(CGSize size)
             }
             CVPixelBufferLockBaseAddress(buffer, 0);
             memset(CVPixelBufferGetBaseAddress(buffer), frame < 30 ? 0x20 : 0xe0, CVPixelBufferGetBytesPerRow(buffer) * CVPixelBufferGetHeight(buffer));
+            CMTime pts = CMTimeMake(frame, 30);
+            if (CMTIME_IS_NUMERIC(duration)) {
+                // Six black/white stripes identify each frame even after lossy encoding.
+                for (int y = 0; y < PSFixtureSize; y++) {
+                    uint8_t *row = (uint8_t *)CVPixelBufferGetBaseAddress(buffer) + y * CVPixelBufferGetBytesPerRow(buffer);
+                    for (int bit = 0; bit < 6; bit++) {
+                        memset(row + bit * 32, (frame & (1 << bit)) ? 224 : 32, 32);
+                    }
+                }
+                pts = CMTimeMultiply(duration, (int32_t)(frame + (variable ? frame / 2 : 0)));
+            }
             CVPixelBufferUnlockBaseAddress(buffer, 0);
-            BOOL appended = [adaptor appendPixelBuffer:buffer withPresentationTime:CMTimeMake(frame, 30)];
+            BOOL appended = [adaptor appendPixelBuffer:buffer withPresentationTime:pts];
             CVPixelBufferRelease(buffer);
             if (!appended) {
                 stopped = YES;
@@ -525,7 +542,8 @@ static NSDictionary *PSVideoTestSettings(CGSize size)
         if (frame == 60) {
             stopped = YES;
             finishing = YES;
-            [writer endSessionAtSourceTime:CMTimeMake(60, 30)];
+            CMTime end = CMTIME_IS_NUMERIC(duration) ? CMTimeMultiply(duration, variable ? 90 : 60) : CMTimeMake(60, 30);
+            [writer endSessionAtSourceTime:end];
             [input markAsFinished];
             [writer finishWritingWithCompletionHandler:^{
                 finishWaiting();
@@ -559,6 +577,59 @@ static NSDictionary *PSVideoTestSettings(CGSize size)
     XCTAssertEqual(writer.status, AVAssetWriterStatusCompleted, @"%@", writer.error);
     if (writer.status != AVAssetWriterStatusCompleted) return nil;
     return [AVURLAsset URLAssetWithURL:url options:nil];
+}
+
+- (void)testCompressionPreservesSourceTimingAndFrameOrder
+{
+    CMTime durations[] = {CMTimeMake(1, 30), CMTimeMake(1001, 30000), CMTimeMake(1001, 60000), CMTimeMake(1, 30)};
+    for (int i = 0; i < 4; i++) {
+        BOOL variable = i == 3;
+        AVURLAsset *asset = [self makeVideoFixtureWithFrameDuration:durations[i] variable:variable];
+        if (!asset) return;
+        AVAssetTrack *source = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
+        NSDictionary *settings = [asset ps_defaultVideoCompressSettings:1.0];
+        XCTAssertEqualWithAccuracy([settings[AVVideoCompressionPropertiesKey][AVVideoAverageNonDroppableFrameRateKey] doubleValue], source.nominalFrameRate, 0.001);
+        NSDictionary *limited = [asset ps_defaultVideoCompressSettings:0.99];
+        XCTAssertEqualWithAccuracy([limited[AVVideoCompressionPropertiesKey][AVVideoAverageNonDroppableFrameRateKey] doubleValue], MIN(source.nominalFrameRate, 30), 0.001);
+        PSAVAssetExportSession *session = [PSAVAssetExportSession exportSessionWithAsset:asset];
+        session.outputURL = [self temporaryMovieURL];
+        session.outputFileType = AVFileTypeQuickTimeMovie;
+        session.videoSettings = settings;
+        session.videoInputSettings = asset.ps_defaultVideoInputSettings;
+        XCTestExpectation *done = [self expectationWithDescription:@"Numbered frames exported"];
+        [session exportAsynchronouslyWithCompletionHandler:^{ [done fulfill]; }];
+        [self waitForExpectations:@[done] timeout:15];
+        XCTAssertEqual(session.status, AVAssetExportSessionStatusCompleted, @"%@", session.error);
+        if (session.status != AVAssetExportSessionStatusCompleted) return;
+
+        AVAsset *movie = [AVURLAsset URLAssetWithURL:session.outputURL options:nil];
+        AVAssetTrack *track = [movie tracksWithMediaType:AVMediaTypeVideo].firstObject;
+        XCTAssertNotNil(track);
+        if (!track) return;
+        AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:movie error:NULL];
+        AVAssetReaderTrackOutput *output = [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:track outputSettings:asset.ps_defaultVideoInputSettings];
+        [reader addOutput:output];
+        XCTAssertTrue([reader startReading]);
+        CMSampleBufferRef sample;
+        int index = 0;
+        while ((sample = [output copyNextSampleBuffer])) {
+            double expected = (index + (variable ? index / 2 : 0)) * CMTimeGetSeconds(durations[i]);
+            XCTAssertEqualWithAccuracy(CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample)), expected, 0.002);
+            CVPixelBufferRef image = CMSampleBufferGetImageBuffer(sample);
+            CVPixelBufferLockBaseAddress(image, kCVPixelBufferLock_ReadOnly);
+            const uint8_t *row = (const uint8_t *)CVPixelBufferGetBaseAddress(image) + 32 * CVPixelBufferGetBytesPerRow(image);
+            int number = 0;
+            for (int bit = 0; bit < 6; bit++) {
+                if (row[bit * 32 + 16] > 128) number |= 1 << bit;
+            }
+            CVPixelBufferUnlockBaseAddress(image, kCVPixelBufferLock_ReadOnly);
+            CFRelease(sample);
+            XCTAssertEqual(number, index);
+            index++;
+        }
+        XCTAssertEqual(index, 60, @"Timing case %d", i);
+        XCTAssertEqual(reader.status, AVAssetReaderStatusCompleted);
+    }
 }
 
 - (void)testCameraAudioFallbackExport
@@ -650,6 +721,8 @@ static NSDictionary *PSVideoTestSettings(CGSize size)
     NSDictionary *properties = compressed[AVVideoCompressionPropertiesKey];
     XCTAssertNotNil(compressed);
     XCTAssertEqualObjects(compressed[AVVideoCodecKey], AVVideoCodecTypeH264);
+    XCTAssertEqualObjects(properties[AVVideoProfileLevelKey], AVVideoProfileLevelH264HighAutoLevel);
+    XCTAssertEqualObjects(properties[AVVideoH264EntropyModeKey], AVVideoH264EntropyModeCABAC);
     XCTAssertGreaterThan([compressed[AVVideoWidthKey] integerValue], 0);
     XCTAssertGreaterThan([compressed[AVVideoHeightKey] integerValue], 0);
     XCTAssertLessThanOrEqual(MAX([compressed[AVVideoWidthKey] integerValue], [compressed[AVVideoHeightKey] integerValue]), 960);
@@ -667,11 +740,16 @@ static NSDictionary *PSVideoTestSettings(CGSize size)
     double budget = fixtureBytes.doubleValue / CMTimeGetSeconds(asset.duration) * 8.0 * 0.9;
     XCTAssertGreaterThan(sourceRate, 0);
     XCTAssertGreaterThan(budget, 0);
-    expectedRate = MIN(expectedRate, budget);
+    double qualityRate = [compressed[AVVideoWidthKey] doubleValue] * [compressed[AVVideoHeightKey] doubleValue] * 30.0 * 0.35;
+    expectedRate = MAX(MIN(expectedRate, budget), qualityRate);
     XCTAssertEqualWithAccuracy([properties[AVVideoAverageBitRateKey] doubleValue], ceil(MAX(100000.0, expectedRate)), 1.0);
-    NSDictionary *reduced = [asset ps_defaultVideoCompressSettings:0.6];
-    XCTAssertEqualWithAccuracy([reduced[AVVideoCompressionPropertiesKey][AVVideoAverageBitRateKey] doubleValue],
-                               ceil(MAX(100000.0, MIN(expectedRate * 0.6, (double)INT32_MAX))), 1.0);
+    for (NSNumber *value in @[@0.25, @0.375, @0.4, @0.5, @0.6, @0.73, @0.75, @0.8, @0.99]) {
+        NSDictionary *reduced = [asset ps_defaultVideoCompressSettings:value.doubleValue];
+        XCTAssertEqualObjects(reduced[AVVideoWidthKey], compressed[AVVideoWidthKey]);
+        XCTAssertEqualObjects(reduced[AVVideoHeightKey], compressed[AVVideoHeightKey]);
+        XCTAssertEqualWithAccuracy([reduced[AVVideoCompressionPropertiesKey][AVVideoAverageBitRateKey] doubleValue],
+                                   ceil(MAX(100000.0, expectedRate * value.doubleValue)), 1.0);
+    }
     XCTAssertNil([[AVMutableComposition composition] ps_defaultVideoCompressSettings:1.0]);
     XCTAssertNil([asset ps_defaultVideoCompressSettings:0]);
     XCTAssertNil([asset ps_defaultVideoCompressSettings:NAN]);

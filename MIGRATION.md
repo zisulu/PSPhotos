@@ -28,7 +28,8 @@
 ## 视频配置
 
 - `ps_defaultVideoSettings` 现在提供高质量 H.264 配置，适用于兼容转码和水印编辑；轨道尺寸或标称帧率无效时返回 `nil`。先加载轨道元数据并检查返回值。新策略不主动将最长边限制为 960 或将帧率限制为 30，但重新编码有损，文件可能变大。
-- `ps_defaultVideoCompressSettings:` 保留 `compression` 参数，`1.0` 使用默认预算，较小的有限正数降低目标码率，受最低码率限制。压缩按最长边不超过 960 像素、帧率最高 30 FPS 计算一次配置，并结合本地文件大小、时长、默认音频码率和封装余量估算码率。无法取得本地文件大小时按轨道信息估算。实际输出仍可能大于源文件；这不会被自动判定为失败，也不会自动重试。
+- `ps_defaultVideoCompressSettings:` 的 `compression` 是连续码率系数，受最低码率限制。压缩最长边始终不超过 960 像素。`1.0` 改为使用源帧率，其他系数的目标帧率最高 30 FPS，因此高帧率素材从 `0.99` 切换到 `1.0` 时码率和体积可能明显增加。配置结合本地文件大小、时长、默认音频码率和封装余量估算码率。无法取得本地文件大小时按轨道信息估算。实际输出仍可能大于源文件；这不会被自动判定为失败，也不会自动重试。
+- 压缩配置从 H.264 Baseline 改为 High + CABAC。乘 `compression` 前，基础码率至少为 `输出像素数 × 目标帧率 × 0.35`，可超过文件预算。请复核上传限制及播放兼容性。
 - `ps_videoCompressSettings:averageBitRate:normalFrameRate:` 已移除。普通压缩使用 `ps_defaultVideoCompressSettings:`；需要明确指定尺寸、码率或帧率时，在调用方构造符合 AVFoundation 要求的 `videoSettings` 字典。
 - `ps_defaultVideoInputSettings` 为自定义 Reader 配置 BGRA 中间像素格式；`ps_defaultAudioSettings` 为 Writer 配置 AAC、双声道、44.1 kHz、128 kbps。音频会重新编码；使用自定义音频设置时，压缩预算可能与实际输出不同。BGRA 和 H.264 路径不保证保留 HDR。
 - 默认 composition 在设置目标尺寸时按目标尺寸渲染，等比缩放并居中；自定义 composition 的画布、方向和帧时长由调用方负责。默认 composition 使用固定帧时长，不保证保留可变帧率素材的逐帧时间戳。

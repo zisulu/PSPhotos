@@ -48,9 +48,10 @@ typedef void (^PSExportCompletion)(AVAssetExportSessionStatus status, NSURL *_Nu
 /// 默认视频合成按标称帧率生成固定帧时长；可变帧率素材不保证保留原始时间戳。
 - (nullable NSDictionary *)ps_defaultVideoSettings;
 
-/// 一次性计算 H.264 压缩配置：按显示尺寸等比缩放至最长边不超过 960 像素，帧率最高 30。
+/// 按显示尺寸等比缩放至最长边不超过 960 像素。1.0 使用源帧率，其他系数的目标帧率最高 30。
 /// compression 为正的有限码率系数，1.0 使用默认预算；更小的值降低码率，受最低码率限制。
-/// 自动读取本地 AVURLAsset 文件大小；无法读取时仅按轨道码率估算。
+/// 使用 H.264 High + CABAC；基础预算至少为输出像素数 × 目标帧率 × 0.35，再乘 compression。
+/// 自动读取本地 AVURLAsset 文件大小；无法读取时按轨道信息和上述下限估算。
 /// 有音轨时按 ps_defaultAudioSettings 的音频码率预留预算，无音轨时不预留音频预算。
 /// 已知文件大小和有效时长时预留音频及封装预算，并设置视频码率下限；预算是估算，不保证输出小于源文件。
 /// 无视频轨道或尺寸、帧率、compression 无效时返回 nil。调用前应确保轨道和时长元数据已加载。

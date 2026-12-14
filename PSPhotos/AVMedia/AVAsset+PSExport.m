@@ -325,7 +325,7 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
         AVVideoCompressionPropertiesKey : @{
             AVVideoAverageBitRateKey : @(averageBitRate),
             AVVideoAverageNonDroppableFrameRateKey : @(normalFrameRate),
-            AVVideoProfileLevelKey   : AVVideoProfileLevelH264BaselineAutoLevel,
+            AVVideoProfileLevelKey   : AVVideoProfileLevelH264HighAutoLevel,
         },
     };
 }
@@ -449,11 +449,7 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
     if (!isfinite(sourceRate) || sourceRate < 0) sourceRate = 0;
     double bitRate = MAX(sourceRate, size.width * size.height * frameRate * 0.12);
     if (!isfinite(bitRate) || bitRate > INT32_MAX) bitRate = INT32_MAX;
-    NSMutableDictionary *settings = [PSVideoCompressSettings(size, ceil(bitRate), frameRate) mutableCopy];
-    NSMutableDictionary *compression = [settings[AVVideoCompressionPropertiesKey] mutableCopy];
-    compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel;
-    settings[AVVideoCompressionPropertiesKey] = compression;
-    return settings;
+    return PSVideoCompressSettings(size, ceil(bitRate), frameRate);
 }
 
 - (NSDictionary *)ps_defaultVideoCompressSettings:(CGFloat)compression
@@ -465,14 +461,15 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
         !isfinite(frameRate) || frameRate < 1 || frameRate >= INT32_MAX ||
         !isfinite(compression) || compression <= 0) return nil;
 
-    double scale = MIN(1.0, 960.0 / MAX(size.width, size.height));
+    const double maxLongEdge = 960.0;
+    double scale = MIN(1.0, maxLongEdge / MAX(size.width, size.height));
     CGSize target = CGSizeMake(MAX(2, floor(size.width * scale / 2) * 2),
                                MAX(2, floor(size.height * scale / 2) * 2));
-    double targetFrameRate = MIN(frameRate, 30.0);
+    double targetFrameRate = compression == 1.0 ? frameRate : MIN(frameRate, 30.0);
     double sourceRate = track.estimatedDataRate;
     double bitRate = isfinite(sourceRate) && sourceRate > 0
     ? sourceRate * (target.width / size.width) * (target.height / size.height) * (targetFrameRate / frameRate)
-    : target.width * target.height * targetFrameRate * 0.08;
+    : 0;
 
     NSNumber *sourceFileSize = nil;
     if ([self isKindOfClass:AVURLAsset.class]) {
@@ -487,8 +484,14 @@ static NSDictionary *PSVideoCompressSettings(CGSize targetSize, CGFloat averageB
         double budget = bytes / duration * 8.0 * 0.9 - audioBitRate;
         if (isfinite(budget)) bitRate = MIN(bitRate, MAX(0, budget));
     }
+    // Preserve detail even when the source file budget is too low for H.264.
+    bitRate = MAX(bitRate, target.width * target.height * targetFrameRate * 0.35);
     bitRate = MAX(100000.0, MIN(bitRate * compression, (double)INT32_MAX));
-    return PSVideoCompressSettings(target, ceil(bitRate), targetFrameRate);
+    NSMutableDictionary *settings = [PSVideoCompressSettings(target, ceil(bitRate), targetFrameRate) mutableCopy];
+    NSMutableDictionary *properties = [settings[AVVideoCompressionPropertiesKey] mutableCopy];
+    properties[AVVideoH264EntropyModeKey] = AVVideoH264EntropyModeCABAC;
+    settings[AVVideoCompressionPropertiesKey] = properties;
+    return settings;
 }
 
 @end
