@@ -23,7 +23,11 @@
 
 #else
 
+#if __has_include("../PSDefines.h")
+#import "../PSDefines.h"
+#else
 #import "PSDefines.h"
+#endif
 #import "PSPhotosDefines.h"
 #import "PhotosService.h"
 #import "PSAssetResourceExportTask.h"

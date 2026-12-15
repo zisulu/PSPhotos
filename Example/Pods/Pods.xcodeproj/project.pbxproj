@@ -7,43 +7,43 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		00647188680F5FEE1F9C6964882FFAF0 /* AVAudioSession+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 93B47DA60640C14B125BE41F908AB414 /* AVAudioSession+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		029E80FC85832331818ADBEED137E19B /* AVAsset+PSExport.h in Headers */ = {isa = PBXBuildFile; fileRef = 1B1507C62AF4D91B392F2D72B69069E9 /* AVAsset+PSExport.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		12D2A1D9E624D789E0B2962D87A4DBCB /* AVAssetExportSession+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = E648D95A265ECA0C195A7AFD5B79B5EE /* AVAssetExportSession+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		17EFACF0688B902F86ED64F6BF0329EF /* AVAudioSession+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = E82A2D161CF588F0F3180418B1DC902F /* AVAudioSession+PSExtends.m */; };
-		1E80E9C94DF76FB6F9872E000DECE381 /* MPNowPlayingInfoCenter+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = BE009D212BDF136B9B60F89F65DEAD57 /* MPNowPlayingInfoCenter+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		1F269CDA7B55165ADC5D22A5080C4AA9 /* PhotosService.m in Sources */ = {isa = PBXBuildFile; fileRef = 0DF8E141899B982F5835303B218D8E85 /* PhotosService.m */; };
-		2A2E95A54EA5B6DFF1EE541F110CC1C3 /* PSAVAssetExportSession.h in Headers */ = {isa = PBXBuildFile; fileRef = C6B8DE5CF608437F55463AEF87CFA35B /* PSAVAssetExportSession.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		339D2D376DA4D834316CBC767514FE01 /* AVAssetExportSession+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 575534D1D0BEDF640595152DDB7F1E93 /* AVAssetExportSession+PSExtends.m */; };
-		57729B3312E28DAB111CFFF51CB1D7C1 /* PHImageManager+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 968B7515F1F0FACB2BD8CB5D9C05B5A0 /* PHImageManager+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		0D5A37FD709D401AE18083C60A2E03A0 /* MPNowPlayingInfoCenter+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 2C79F84F022037611087876116D286C9 /* MPNowPlayingInfoCenter+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		2CA9080F8F774B1050109B7994D6CCCD /* PSAVAssetExportSession+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 63E17B346D54A8ABA412C48BA349F6DE /* PSAVAssetExportSession+PSExtends.m */; };
+		2E980DEABD293B7D29D2C5ED74693806 /* AVAssetExportSession+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 1C19D175826B870383FC7A8617B2C931 /* AVAssetExportSession+PSExtends.m */; };
+		321F4C45FC26AC6B1CA383909633B781 /* PSAVAssetExportSession.m in Sources */ = {isa = PBXBuildFile; fileRef = EA50B238218FC49972AB8A740A69435D /* PSAVAssetExportSession.m */; };
+		3CC1A1F2E15F27FBE36E300C40EA1817 /* AVAudioSession+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 2F9C85DAC63B511DE6D8F2ACC79EF2B2 /* AVAudioSession+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		3D2E5583B712C358C4FAE828FC1AAA03 /* AVAsset+PSExport.h in Headers */ = {isa = PBXBuildFile; fileRef = 6FAC7E85BB3EB462958D56F0C1CC88CF /* AVAsset+PSExport.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		44A3F18014AD91BBBC6FF90252E61FDB /* PSDefines.h in Headers */ = {isa = PBXBuildFile; fileRef = CC3B6AF0C70591F6681E4082463C86A5 /* PSDefines.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		47703B514DD54702796EEF5CEF6E3B9F /* AVAsset+PSExport.m in Sources */ = {isa = PBXBuildFile; fileRef = 20D32A89A3AA2242A3245AECB26DCE08 /* AVAsset+PSExport.m */; };
+		57077972BEA45F66F27182C1CB49F5C2 /* AVAudioSession+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 1B08EE07F20EDCDAC2DD3663162C7A70 /* AVAudioSession+PSExtends.m */; };
 		5ED89616A8F34B14B8956E2668349076 /* Pods-PSPhotos_Example-dummy.m in Sources */ = {isa = PBXBuildFile; fileRef = 5E82F28BE7D259944AAA34E7A2A299A0 /* Pods-PSPhotos_Example-dummy.m */; };
-		5F305B4598C6AB3712614E29489834BC /* PHAssetCollection+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 31E275BF968C6F13F710799F3E63C077 /* PHAssetCollection+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		5FE8B1C0C8F5DE00E7744806D1783CA5 /* AVPlayer+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = E7A89791DD6A44154F83118FC1AB565D /* AVPlayer+PSExtends.m */; };
-		61907B8F9AF6D8D94CAB786A47CD9AC8 /* AVPlayer+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 2EE3ADAA9FB6FEFBCDF642DC6AFF5D29 /* AVPlayer+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		625B87F68B5C695691FE8DF63635C3AF /* PHAsset+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 3453147CEF27AFFFFF367968F48628F7 /* PHAsset+PSExtends.m */; };
-		73C68971B1CE0758A68DB05E43B85D5E /* PSAssetResourceExportTask.m in Sources */ = {isa = PBXBuildFile; fileRef = 9EF648A005D8CB06CFCADDF5968562AF /* PSAssetResourceExportTask.m */; };
-		74932229A73CF96924988791AE172ABE /* PHAsset+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 251357BF59B205C2F017898D51C778B5 /* PHAsset+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		773030672472E6120155E8CE4F79C41A /* PSAVAssetExportSession.m in Sources */ = {isa = PBXBuildFile; fileRef = 667ACBBC51719E36CD6F16B19EF1A7E7 /* PSAVAssetExportSession.m */; };
-		7D2ED6BEEC7A3C11EDA729949DB4171F /* MPNowPlayingInfoCenter+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 606CF8D6D6AB085D0E5B4A50CF18FF30 /* MPNowPlayingInfoCenter+PSExtends.m */; };
-		806FDD1C931BAB489405B640AEA81CEB /* PSPhotosDefines.h in Headers */ = {isa = PBXBuildFile; fileRef = D3C13A71AE269459B74BE973DFA48CA1 /* PSPhotosDefines.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		8EAAAC6F55C3ABAEB6998D0DD654E58E /* PSAVMedia.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A941175A78E0DB7BB1FD8AE6C6F0CEA /* PSAVMedia.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		912F604EC657894372601AAC2CD2A83B /* PSAVAssetExportSession+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = F4C616239B6B4404EDE241B142295DCD /* PSAVAssetExportSession+PSExtends.m */; };
-		93F7FBF8BBACCC34CCA6DE56DB7CE68F /* PSPhotos-dummy.m in Sources */ = {isa = PBXBuildFile; fileRef = D19ADCD0E551802AABD3A951706185A2 /* PSPhotos-dummy.m */; };
-		963BEA3CF7CCB92BBFF465AA659BBBEB /* AVAsset+PSExport.m in Sources */ = {isa = PBXBuildFile; fileRef = AB936572EF5D40C461D0484077A0A5D3 /* AVAsset+PSExport.m */; };
-		A5A4AE7289D22354EC4087C3D57873B1 /* PHImageManager+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = D2077E4835CC65B1DFD521F516FD8741 /* PHImageManager+PSExtends.m */; };
-		B99E533CE92B2F9FF5A755934CB70823 /* PhotosService.h in Headers */ = {isa = PBXBuildFile; fileRef = B5E595DDDD5DA22DFE772AECD993A4EF /* PhotosService.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		62801F3EA04C50F03CB6FE36248186A1 /* PSAssetResourceExportTask.m in Sources */ = {isa = PBXBuildFile; fileRef = 416F7201BD24A6562BFF44929D0AEA8F /* PSAssetResourceExportTask.m */; };
+		67882FA5F7F2B2BB963AAB9571500ED2 /* AVAsset+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 599F1F93FC799378C6E3C16B99AED637 /* AVAsset+PSExtends.m */; };
+		690FA10E86169E471FCF261400B68B58 /* AVPlayer+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 23787A7D07001AAA9A57FB9AD43395F8 /* AVPlayer+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		81A357CBECA2BFF8A900E03D9F541F61 /* PSAVAssetExportSession.h in Headers */ = {isa = PBXBuildFile; fileRef = EF91E2E98509F9335078D34DAA03FC19 /* PSAVAssetExportSession.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		848ABB8B929BF18556B3A476CF9BCC70 /* AVAssetExportSession+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 8E213E0F0C6E3261FBB3D391EC4F5EE5 /* AVAssetExportSession+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		85CF9AC459C21E3FDED0821FB76D1DDA /* PHImageManager+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 392002806D4C3360BA79E4A891A83E59 /* PHImageManager+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		8EAA9200E878230EE1332F5C1B22D49E /* PHImageManager+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 9CC03049B625AE95BEC1F1ED75448ADB /* PHImageManager+PSExtends.m */; };
+		9AB528C5C25241B231DA43FDB73D6613 /* PHAsset+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 754705BE326660EE46973ADBB45F0E1E /* PHAsset+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		9CA4F3FC31EAC894CD84A7CC3EF8E89E /* PHAssetCollection+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 666E60773ABAF37B0B1D8107516CBB9A /* PHAssetCollection+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		B4B614D6FDE5AB5F403841F114C3476C /* PSPhotosDefines.h in Headers */ = {isa = PBXBuildFile; fileRef = 7182AF6FA631AFC268321F5283AD97D3 /* PSPhotosDefines.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		C67819CDC7FFF076644B4B14C85F01E3 /* PSAVMedia.h in Headers */ = {isa = PBXBuildFile; fileRef = 3A2691A422499FDB58E3D95D583389B7 /* PSAVMedia.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		C8BB99E36385C4D3F97006FEB9002371 /* PhotosService.h in Headers */ = {isa = PBXBuildFile; fileRef = 2A1E1238AB80AF4AA622DBB887FE8E10 /* PhotosService.h */; settings = {ATTRIBUTES = (Project, ); }; };
 		CA6D57B77270A4E543AFE39B64DA7151 /* Pods-PSPhotos_Tests-dummy.m in Sources */ = {isa = PBXBuildFile; fileRef = 2C77CBA46EC6B529B76FE86CBA53773F /* Pods-PSPhotos_Tests-dummy.m */; };
-		DF2A72D73CFD6EA146146C5EBB8118A0 /* AVAsset+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = CB3AA54E0EC53D2313055DE0A14EE237 /* AVAsset+PSExtends.m */; };
-		E5136A14539908517D37D23737183452 /* PSPhotos.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B607A41F8783F4592016FF95D70DE87 /* PSPhotos.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		E6128FDAEC804BC0067E497347811109 /* AVAsset+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 63D5F91D92687F5EDB520B92A58D51C0 /* AVAsset+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		E79A2656794B13FA29204F7F863F1770 /* PHAssetCollection+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = B89A10F635668F74264F34D6EB9DAAC5 /* PHAssetCollection+PSExtends.m */; };
-		E98ED13D14D875B0445E5EA65288C381 /* PSAVAssetExportSession+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 1024089373CE5D19CFAA2A318B6E901D /* PSAVAssetExportSession+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		EE89D15EE318C3838E191479542528D4 /* PSAssetResourceExportTask.h in Headers */ = {isa = PBXBuildFile; fileRef = 977EB3EB0F401458D51F4DA8A020A578 /* PSAssetResourceExportTask.h */; settings = {ATTRIBUTES = (Project, ); }; };
-		F5F003F43E3E4673AB7A53B2ABC18557 /* PSDefines.h in Headers */ = {isa = PBXBuildFile; fileRef = 8814778DFD6BA97138CAE78143D93B39 /* PSDefines.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		CE2DE99FD0CCCA5BA3256B3D2920D532 /* PSAssetResourceExportTask.h in Headers */ = {isa = PBXBuildFile; fileRef = 6C5D45637C643FF739F4A73FDF2C2084 /* PSAssetResourceExportTask.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		CE51627A7F5ED1D3BB147F5FD8D85F8F /* PHAssetCollection+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 9EBE7C4E43FAA06EA4E19447F7BB6C1D /* PHAssetCollection+PSExtends.m */; };
+		D0636B11968570165F4F865965BE88A0 /* AVPlayer+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 74664C1D8B66658991D4949D3EE22A92 /* AVPlayer+PSExtends.m */; };
+		D498010A5D11DC1C0956D65EF70F4DBA /* MPNowPlayingInfoCenter+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = F62FABE3D938D62EDB02AC9AE10D8688 /* MPNowPlayingInfoCenter+PSExtends.m */; };
+		E5F4DB77B36857C7F1494CD1EC83DD34 /* PSPhotos-dummy.m in Sources */ = {isa = PBXBuildFile; fileRef = 2101F39F37F7CD6689E8EF0FCD73739A /* PSPhotos-dummy.m */; };
+		EF2953373A75BFAAA6C2080981BB6EA8 /* AVAsset+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = 170F6EA6AB94A91F3B9E4AC91BDBC57B /* AVAsset+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		EF4A8CF89DDD48A43A3F2764501EF55C /* PSAVAssetExportSession+PSExtends.h in Headers */ = {isa = PBXBuildFile; fileRef = D34C5FA6D997E6377C6AE2452F64DCA1 /* PSAVAssetExportSession+PSExtends.h */; settings = {ATTRIBUTES = (Project, ); }; };
+		F62C89C204F5C5F5D2BA2BFDA70F999F /* PhotosService.m in Sources */ = {isa = PBXBuildFile; fileRef = AB9ACE43FC48AA83AF8372F0F4DD6B70 /* PhotosService.m */; };
+		FE26FCAE2B0F218A0B7B8B8648E537D1 /* PHAsset+PSExtends.m in Sources */ = {isa = PBXBuildFile; fileRef = 9E0A756311409F7BC275B386E26B59E3 /* PHAsset+PSExtends.m */; };
+		FF2DB79FFE13DC828E4EC264EC950D0D /* PSPhotos.h in Headers */ = {isa = PBXBuildFile; fileRef = E2A23CDCF73257C7EC229789D3735F78 /* PSPhotos.h */; settings = {ATTRIBUTES = (Project, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		55B08947143C97059D8FC1FBD3D803A6 /* PBXContainerItemProxy */ = {
+		3DA62F65111773AC92F77394C46ABE93 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = BFDFE7DC352907FC980B868725387E98 /* Project object */;
 			proxyType = 1;
@@ -60,59 +60,61 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		0DF8E141899B982F5835303B218D8E85 /* PhotosService.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = PhotosService.m; sourceTree = "<group>"; };
-		1024089373CE5D19CFAA2A318B6E901D /* PSAVAssetExportSession+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PSAVAssetExportSession+PSExtends.h"; sourceTree = "<group>"; };
-		1093F00EAE5C4CB380D2E64EA39D56C1 /* LICENSE */ = {isa = PBXFileReference; includeInIndex = 1; path = LICENSE; sourceTree = "<group>"; };
-		1B1507C62AF4D91B392F2D72B69069E9 /* AVAsset+PSExport.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAsset+PSExport.h"; sourceTree = "<group>"; };
-		251357BF59B205C2F017898D51C778B5 /* PHAsset+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PHAsset+PSExtends.h"; sourceTree = "<group>"; };
+		170F6EA6AB94A91F3B9E4AC91BDBC57B /* AVAsset+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAsset+PSExtends.h"; sourceTree = "<group>"; };
+		1B08EE07F20EDCDAC2DD3663162C7A70 /* AVAudioSession+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAudioSession+PSExtends.m"; sourceTree = "<group>"; };
+		1C19D175826B870383FC7A8617B2C931 /* AVAssetExportSession+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAssetExportSession+PSExtends.m"; sourceTree = "<group>"; };
+		20D32A89A3AA2242A3245AECB26DCE08 /* AVAsset+PSExport.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAsset+PSExport.m"; sourceTree = "<group>"; };
+		2101F39F37F7CD6689E8EF0FCD73739A /* PSPhotos-dummy.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PSPhotos-dummy.m"; sourceTree = "<group>"; };
+		23787A7D07001AAA9A57FB9AD43395F8 /* AVPlayer+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVPlayer+PSExtends.h"; sourceTree = "<group>"; };
+		24F40398660143E3D575D6AB65FFAC2B /* PSPhotos.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = PSPhotos.release.xcconfig; sourceTree = "<group>"; };
+		2A1E1238AB80AF4AA622DBB887FE8E10 /* PhotosService.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PhotosService.h; sourceTree = "<group>"; };
 		2C77CBA46EC6B529B76FE86CBA53773F /* Pods-PSPhotos_Tests-dummy.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "Pods-PSPhotos_Tests-dummy.m"; sourceTree = "<group>"; };
-		2EE3ADAA9FB6FEFBCDF642DC6AFF5D29 /* AVPlayer+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVPlayer+PSExtends.h"; sourceTree = "<group>"; };
-		31E275BF968C6F13F710799F3E63C077 /* PHAssetCollection+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PHAssetCollection+PSExtends.h"; sourceTree = "<group>"; };
-		3453147CEF27AFFFFF367968F48628F7 /* PHAsset+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PHAsset+PSExtends.m"; sourceTree = "<group>"; };
+		2C79F84F022037611087876116D286C9 /* MPNowPlayingInfoCenter+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "MPNowPlayingInfoCenter+PSExtends.h"; sourceTree = "<group>"; };
+		2F9C85DAC63B511DE6D8F2ACC79EF2B2 /* AVAudioSession+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAudioSession+PSExtends.h"; sourceTree = "<group>"; };
 		3888A4D36F20563832578CE9169A64D8 /* Pods-PSPhotos_Tests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = "Pods-PSPhotos_Tests.release.xcconfig"; sourceTree = "<group>"; };
 		3910DE00DF6D15027F6A7B55285E4FC0 /* Pods-PSPhotos_Example */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; name = "Pods-PSPhotos_Example"; path = "libPods-PSPhotos_Example.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		392002806D4C3360BA79E4A891A83E59 /* PHImageManager+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PHImageManager+PSExtends.h"; sourceTree = "<group>"; };
+		3A2691A422499FDB58E3D95D583389B7 /* PSAVMedia.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSAVMedia.h; sourceTree = "<group>"; };
+		416F7201BD24A6562BFF44929D0AEA8F /* PSAssetResourceExportTask.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = PSAssetResourceExportTask.m; sourceTree = "<group>"; };
 		478CB99CDAFD45907517AF28533D6AF2 /* Pods-PSPhotos_Tests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = "Pods-PSPhotos_Tests.debug.xcconfig"; sourceTree = "<group>"; };
-		575534D1D0BEDF640595152DDB7F1E93 /* AVAssetExportSession+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAssetExportSession+PSExtends.m"; sourceTree = "<group>"; };
-		5A941175A78E0DB7BB1FD8AE6C6F0CEA /* PSAVMedia.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSAVMedia.h; sourceTree = "<group>"; };
+		599F1F93FC799378C6E3C16B99AED637 /* AVAsset+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAsset+PSExtends.m"; sourceTree = "<group>"; };
 		5E82F28BE7D259944AAA34E7A2A299A0 /* Pods-PSPhotos_Example-dummy.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "Pods-PSPhotos_Example-dummy.m"; sourceTree = "<group>"; };
-		606CF8D6D6AB085D0E5B4A50CF18FF30 /* MPNowPlayingInfoCenter+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "MPNowPlayingInfoCenter+PSExtends.m"; sourceTree = "<group>"; };
-		63D5F91D92687F5EDB520B92A58D51C0 /* AVAsset+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAsset+PSExtends.h"; sourceTree = "<group>"; };
-		667ACBBC51719E36CD6F16B19EF1A7E7 /* PSAVAssetExportSession.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = PSAVAssetExportSession.m; sourceTree = "<group>"; };
+		63E17B346D54A8ABA412C48BA349F6DE /* PSAVAssetExportSession+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PSAVAssetExportSession+PSExtends.m"; sourceTree = "<group>"; };
+		666E60773ABAF37B0B1D8107516CBB9A /* PHAssetCollection+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PHAssetCollection+PSExtends.h"; sourceTree = "<group>"; };
+		6C5D45637C643FF739F4A73FDF2C2084 /* PSAssetResourceExportTask.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSAssetResourceExportTask.h; sourceTree = "<group>"; };
+		6D458B997A6FB43947419308945B0B63 /* PSPhotos.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = PSPhotos.debug.xcconfig; sourceTree = "<group>"; };
+		6FAC7E85BB3EB462958D56F0C1CC88CF /* AVAsset+PSExport.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAsset+PSExport.h"; sourceTree = "<group>"; };
+		7182AF6FA631AFC268321F5283AD97D3 /* PSPhotosDefines.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSPhotosDefines.h; sourceTree = "<group>"; };
+		74664C1D8B66658991D4949D3EE22A92 /* AVPlayer+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVPlayer+PSExtends.m"; sourceTree = "<group>"; };
 		74B68A2B8F883EA798EAB21715847FE1 /* PSPhotos */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; name = PSPhotos; path = libPSPhotos.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		7B607A41F8783F4592016FF95D70DE87 /* PSPhotos.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSPhotos.h; sourceTree = "<group>"; };
-		8814778DFD6BA97138CAE78143D93B39 /* PSDefines.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = PSDefines.h; path = PSPhotos/PSDefines.h; sourceTree = "<group>"; };
+		754705BE326660EE46973ADBB45F0E1E /* PHAsset+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PHAsset+PSExtends.h"; sourceTree = "<group>"; };
+		75E71706A5E827EAC719EAD84F03B998 /* PSPhotos.podspec */ = {isa = PBXFileReference; explicitFileType = text.script.ruby; includeInIndex = 1; indentWidth = 2; lastKnownFileType = text; path = PSPhotos.podspec; sourceTree = "<group>"; tabWidth = 2; xcLanguageSpecificationIdentifier = xcode.lang.ruby; };
 		8A99817EB08112A82EB194D1858D74AE /* Pods-PSPhotos_Tests */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; name = "Pods-PSPhotos_Tests"; path = "libPods-PSPhotos_Tests.a"; sourceTree = BUILT_PRODUCTS_DIR; };
-		93B47DA60640C14B125BE41F908AB414 /* AVAudioSession+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAudioSession+PSExtends.h"; sourceTree = "<group>"; };
-		941DA1EEF801D7E010A1E2556D69A821 /* PSPhotos-prefix.pch */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PSPhotos-prefix.pch"; sourceTree = "<group>"; };
-		968B7515F1F0FACB2BD8CB5D9C05B5A0 /* PHImageManager+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PHImageManager+PSExtends.h"; sourceTree = "<group>"; };
-		977EB3EB0F401458D51F4DA8A020A578 /* PSAssetResourceExportTask.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSAssetResourceExportTask.h; sourceTree = "<group>"; };
+		8E213E0F0C6E3261FBB3D391EC4F5EE5 /* AVAssetExportSession+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAssetExportSession+PSExtends.h"; sourceTree = "<group>"; };
+		9C429CD648F9F1703852E51ADB8125CE /* README.md */ = {isa = PBXFileReference; includeInIndex = 1; path = README.md; sourceTree = "<group>"; };
+		9CC03049B625AE95BEC1F1ED75448ADB /* PHImageManager+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PHImageManager+PSExtends.m"; sourceTree = "<group>"; };
 		9D940727FF8FB9C785EB98E56350EF41 /* Podfile */ = {isa = PBXFileReference; explicitFileType = text.script.ruby; includeInIndex = 1; indentWidth = 2; lastKnownFileType = text; name = Podfile; path = ../Podfile; sourceTree = SOURCE_ROOT; tabWidth = 2; xcLanguageSpecificationIdentifier = xcode.lang.ruby; };
-		9EF648A005D8CB06CFCADDF5968562AF /* PSAssetResourceExportTask.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = PSAssetResourceExportTask.m; sourceTree = "<group>"; };
+		9E0A756311409F7BC275B386E26B59E3 /* PHAsset+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PHAsset+PSExtends.m"; sourceTree = "<group>"; };
+		9EBE7C4E43FAA06EA4E19447F7BB6C1D /* PHAssetCollection+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PHAssetCollection+PSExtends.m"; sourceTree = "<group>"; };
 		A92964736C56116D29D937D78950CF3F /* Pods-PSPhotos_Tests-acknowledgements.markdown */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "Pods-PSPhotos_Tests-acknowledgements.markdown"; sourceTree = "<group>"; };
-		AB936572EF5D40C461D0484077A0A5D3 /* AVAsset+PSExport.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAsset+PSExport.m"; sourceTree = "<group>"; };
-		B5E595DDDD5DA22DFE772AECD993A4EF /* PhotosService.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PhotosService.h; sourceTree = "<group>"; };
-		B89A10F635668F74264F34D6EB9DAAC5 /* PHAssetCollection+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PHAssetCollection+PSExtends.m"; sourceTree = "<group>"; };
+		AB9ACE43FC48AA83AF8372F0F4DD6B70 /* PhotosService.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = PhotosService.m; sourceTree = "<group>"; };
 		B9D509C751F19C723DF438E371ECECAB /* Pods-PSPhotos_Tests-acknowledgements.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "Pods-PSPhotos_Tests-acknowledgements.plist"; sourceTree = "<group>"; };
-		BE009D212BDF136B9B60F89F65DEAD57 /* MPNowPlayingInfoCenter+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "MPNowPlayingInfoCenter+PSExtends.h"; sourceTree = "<group>"; };
+		BDEC7D34E215023E45CFC1802D95FEF9 /* LICENSE */ = {isa = PBXFileReference; includeInIndex = 1; path = LICENSE; sourceTree = "<group>"; };
 		C062E79B5CFF975D1163E20C02750BF9 /* Pods-PSPhotos_Example-acknowledgements.markdown */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "Pods-PSPhotos_Example-acknowledgements.markdown"; sourceTree = "<group>"; };
-		C6B8DE5CF608437F55463AEF87CFA35B /* PSAVAssetExportSession.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSAVAssetExportSession.h; sourceTree = "<group>"; };
-		CB3AA54E0EC53D2313055DE0A14EE237 /* AVAsset+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAsset+PSExtends.m"; sourceTree = "<group>"; };
-		D19ADCD0E551802AABD3A951706185A2 /* PSPhotos-dummy.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PSPhotos-dummy.m"; sourceTree = "<group>"; };
-		D2077E4835CC65B1DFD521F516FD8741 /* PHImageManager+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PHImageManager+PSExtends.m"; sourceTree = "<group>"; };
-		D3C13A71AE269459B74BE973DFA48CA1 /* PSPhotosDefines.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSPhotosDefines.h; sourceTree = "<group>"; };
-		E0AA2CFA8CB8FAA5BFCDED53436FA75A /* PSPhotos.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = PSPhotos.release.xcconfig; sourceTree = "<group>"; };
-		E648D95A265ECA0C195A7AFD5B79B5EE /* AVAssetExportSession+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "AVAssetExportSession+PSExtends.h"; sourceTree = "<group>"; };
-		E7A89791DD6A44154F83118FC1AB565D /* AVPlayer+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVPlayer+PSExtends.m"; sourceTree = "<group>"; };
-		E82A2D161CF588F0F3180418B1DC902F /* AVAudioSession+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "AVAudioSession+PSExtends.m"; sourceTree = "<group>"; };
+		CC3B6AF0C70591F6681E4082463C86A5 /* PSDefines.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = PSDefines.h; path = PSPhotos/PSDefines.h; sourceTree = "<group>"; };
+		D34C5FA6D997E6377C6AE2452F64DCA1 /* PSAVAssetExportSession+PSExtends.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PSAVAssetExportSession+PSExtends.h"; sourceTree = "<group>"; };
+		D5DF92F5EDDC8DD7849FBEF593E4CC27 /* PSPhotos-prefix.pch */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "PSPhotos-prefix.pch"; sourceTree = "<group>"; };
+		E2A23CDCF73257C7EC229789D3735F78 /* PSPhotos.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSPhotos.h; sourceTree = "<group>"; };
+		EA50B238218FC49972AB8A740A69435D /* PSAVAssetExportSession.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = PSAVAssetExportSession.m; sourceTree = "<group>"; };
+		EF91E2E98509F9335078D34DAA03FC19 /* PSAVAssetExportSession.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PSAVAssetExportSession.h; sourceTree = "<group>"; };
 		F0091D026A9552E240AD2D1EF3A1FE24 /* Pods-PSPhotos_Example.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = "Pods-PSPhotos_Example.release.xcconfig"; sourceTree = "<group>"; };
 		F3A4A60796BFEEF925C013C923E0706B /* Pods-PSPhotos_Example-acknowledgements.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "Pods-PSPhotos_Example-acknowledgements.plist"; sourceTree = "<group>"; };
-		F4C616239B6B4404EDE241B142295DCD /* PSAVAssetExportSession+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "PSAVAssetExportSession+PSExtends.m"; sourceTree = "<group>"; };
-		FA7855B7138919410E262220828FCFC8 /* PSPhotos.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = PSPhotos.debug.xcconfig; sourceTree = "<group>"; };
+		F62FABE3D938D62EDB02AC9AE10D8688 /* MPNowPlayingInfoCenter+PSExtends.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "MPNowPlayingInfoCenter+PSExtends.m"; sourceTree = "<group>"; };
 		FC208205D5F1ACAE1C1E6A8C6D0F10EE /* Pods-PSPhotos_Example.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = "Pods-PSPhotos_Example.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		69948DD296639B2D122153D868E4F377 /* Frameworks */ = {
+		713A3326C7D82D1B0DDC5031393DE20D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -136,18 +138,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		014FA8F01D38B98628757D59C6D5B661 /* Support Files */ = {
-			isa = PBXGroup;
-			children = (
-				D19ADCD0E551802AABD3A951706185A2 /* PSPhotos-dummy.m */,
-				941DA1EEF801D7E010A1E2556D69A821 /* PSPhotos-prefix.pch */,
-				FA7855B7138919410E262220828FCFC8 /* PSPhotos.debug.xcconfig */,
-				E0AA2CFA8CB8FAA5BFCDED53436FA75A /* PSPhotos.release.xcconfig */,
-			);
-			name = "Support Files";
-			path = "Example/Pods/Target Support Files/PSPhotos";
-			sourceTree = "<group>";
-		};
 		1AF30E3E9A495AA31AF570D3902603D5 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -156,26 +146,6 @@
 				74B68A2B8F883EA798EAB21715847FE1 /* PSPhotos */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		1D3FCCD2300BE605C50BEB37BFAD31C6 /* Photos */ = {
-			isa = PBXGroup;
-			children = (
-				251357BF59B205C2F017898D51C778B5 /* PHAsset+PSExtends.h */,
-				3453147CEF27AFFFFF367968F48628F7 /* PHAsset+PSExtends.m */,
-				31E275BF968C6F13F710799F3E63C077 /* PHAssetCollection+PSExtends.h */,
-				B89A10F635668F74264F34D6EB9DAAC5 /* PHAssetCollection+PSExtends.m */,
-				968B7515F1F0FACB2BD8CB5D9C05B5A0 /* PHImageManager+PSExtends.h */,
-				D2077E4835CC65B1DFD521F516FD8741 /* PHImageManager+PSExtends.m */,
-				B5E595DDDD5DA22DFE772AECD993A4EF /* PhotosService.h */,
-				0DF8E141899B982F5835303B218D8E85 /* PhotosService.m */,
-				977EB3EB0F401458D51F4DA8A020A578 /* PSAssetResourceExportTask.h */,
-				9EF648A005D8CB06CFCADDF5968562AF /* PSAssetResourceExportTask.m */,
-				7B607A41F8783F4592016FF95D70DE87 /* PSPhotos.h */,
-				D3C13A71AE269459B74BE973DFA48CA1 /* PSPhotosDefines.h */,
-			);
-			name = Photos;
-			path = PSPhotos/Photos;
 			sourceTree = "<group>";
 		};
 		2E583918891FC2D64A34626FEF92FA5F /* Pods-PSPhotos_Example */ = {
@@ -191,29 +161,12 @@
 			path = "Target Support Files/Pods-PSPhotos_Example";
 			sourceTree = "<group>";
 		};
-		4DA81C8547A3D0B22986D00814D1667E /* AVMedia */ = {
+		39594A88CB28A5F3734462C458F930E9 /* Photos */ = {
 			isa = PBXGroup;
 			children = (
-				1B1507C62AF4D91B392F2D72B69069E9 /* AVAsset+PSExport.h */,
-				AB936572EF5D40C461D0484077A0A5D3 /* AVAsset+PSExport.m */,
-				63D5F91D92687F5EDB520B92A58D51C0 /* AVAsset+PSExtends.h */,
-				CB3AA54E0EC53D2313055DE0A14EE237 /* AVAsset+PSExtends.m */,
-				E648D95A265ECA0C195A7AFD5B79B5EE /* AVAssetExportSession+PSExtends.h */,
-				575534D1D0BEDF640595152DDB7F1E93 /* AVAssetExportSession+PSExtends.m */,
-				93B47DA60640C14B125BE41F908AB414 /* AVAudioSession+PSExtends.h */,
-				E82A2D161CF588F0F3180418B1DC902F /* AVAudioSession+PSExtends.m */,
-				2EE3ADAA9FB6FEFBCDF642DC6AFF5D29 /* AVPlayer+PSExtends.h */,
-				E7A89791DD6A44154F83118FC1AB565D /* AVPlayer+PSExtends.m */,
-				BE009D212BDF136B9B60F89F65DEAD57 /* MPNowPlayingInfoCenter+PSExtends.h */,
-				606CF8D6D6AB085D0E5B4A50CF18FF30 /* MPNowPlayingInfoCenter+PSExtends.m */,
-				C6B8DE5CF608437F55463AEF87CFA35B /* PSAVAssetExportSession.h */,
-				667ACBBC51719E36CD6F16B19EF1A7E7 /* PSAVAssetExportSession.m */,
-				1024089373CE5D19CFAA2A318B6E901D /* PSAVAssetExportSession+PSExtends.h */,
-				F4C616239B6B4404EDE241B142295DCD /* PSAVAssetExportSession+PSExtends.m */,
-				5A941175A78E0DB7BB1FD8AE6C6F0CEA /* PSAVMedia.h */,
+				905675753957DF2A86CEB4545ECDB6FE /* Photos */,
 			);
-			name = AVMedia;
-			path = PSPhotos/AVMedia;
+			name = Photos;
 			sourceTree = "<group>";
 		};
 		800CCD5960B654DA559D3E23B1F2E98B /* Targets Support Files */ = {
@@ -238,32 +191,67 @@
 			path = "Target Support Files/Pods-PSPhotos_Tests";
 			sourceTree = "<group>";
 		};
-		AD0D47818AAB9D54519D8F2BC9EBFB38 /* PSPhotos */ = {
+		8C430FBA7C0B9400D50952EA719DDB04 /* Pod */ = {
 			isa = PBXGroup;
 			children = (
-				E5BB956BA49923313E11A8A2CA28EBF4 /* AVMedia */,
-				C71D9F4B760AD57FA64A94FF2BC51ED0 /* Photos */,
-				B6A98EAC92CA5AC2325F583653FA6DA4 /* Pod */,
-				014FA8F01D38B98628757D59C6D5B661 /* Support Files */,
+				BDEC7D34E215023E45CFC1802D95FEF9 /* LICENSE */,
+				75E71706A5E827EAC719EAD84F03B998 /* PSPhotos.podspec */,
+				9C429CD648F9F1703852E51ADB8125CE /* README.md */,
+			);
+			name = Pod;
+			sourceTree = "<group>";
+		};
+		905675753957DF2A86CEB4545ECDB6FE /* Photos */ = {
+			isa = PBXGroup;
+			children = (
+				754705BE326660EE46973ADBB45F0E1E /* PHAsset+PSExtends.h */,
+				9E0A756311409F7BC275B386E26B59E3 /* PHAsset+PSExtends.m */,
+				666E60773ABAF37B0B1D8107516CBB9A /* PHAssetCollection+PSExtends.h */,
+				9EBE7C4E43FAA06EA4E19447F7BB6C1D /* PHAssetCollection+PSExtends.m */,
+				392002806D4C3360BA79E4A891A83E59 /* PHImageManager+PSExtends.h */,
+				9CC03049B625AE95BEC1F1ED75448ADB /* PHImageManager+PSExtends.m */,
+				2A1E1238AB80AF4AA622DBB887FE8E10 /* PhotosService.h */,
+				AB9ACE43FC48AA83AF8372F0F4DD6B70 /* PhotosService.m */,
+				6C5D45637C643FF739F4A73FDF2C2084 /* PSAssetResourceExportTask.h */,
+				416F7201BD24A6562BFF44929D0AEA8F /* PSAssetResourceExportTask.m */,
+				E2A23CDCF73257C7EC229789D3735F78 /* PSPhotos.h */,
+				7182AF6FA631AFC268321F5283AD97D3 /* PSPhotosDefines.h */,
+			);
+			name = Photos;
+			path = PSPhotos/Photos;
+			sourceTree = "<group>";
+		};
+		C0B518B7A61A0689E916504F24494ADA /* PSPhotos */ = {
+			isa = PBXGroup;
+			children = (
+				C0BFFF6E20B02A9894C162189E0A844E /* AVMedia */,
+				39594A88CB28A5F3734462C458F930E9 /* Photos */,
+				8C430FBA7C0B9400D50952EA719DDB04 /* Pod */,
+				C5F7D6A5D1AEC663FABFF6C47DF82EB3 /* Support Files */,
 			);
 			name = PSPhotos;
 			path = ../..;
 			sourceTree = "<group>";
 		};
-		B6A98EAC92CA5AC2325F583653FA6DA4 /* Pod */ = {
+		C0BFFF6E20B02A9894C162189E0A844E /* AVMedia */ = {
 			isa = PBXGroup;
 			children = (
-				1093F00EAE5C4CB380D2E64EA39D56C1 /* LICENSE */,
+				CC3B6AF0C70591F6681E4082463C86A5 /* PSDefines.h */,
+				EC569EAAE4D13DA162587A7FFDACF6C9 /* AVMedia */,
 			);
-			name = Pod;
+			name = AVMedia;
 			sourceTree = "<group>";
 		};
-		C71D9F4B760AD57FA64A94FF2BC51ED0 /* Photos */ = {
+		C5F7D6A5D1AEC663FABFF6C47DF82EB3 /* Support Files */ = {
 			isa = PBXGroup;
 			children = (
-				1D3FCCD2300BE605C50BEB37BFAD31C6 /* Photos */,
+				2101F39F37F7CD6689E8EF0FCD73739A /* PSPhotos-dummy.m */,
+				D5DF92F5EDDC8DD7849FBEF593E4CC27 /* PSPhotos-prefix.pch */,
+				6D458B997A6FB43947419308945B0B63 /* PSPhotos.debug.xcconfig */,
+				24F40398660143E3D575D6AB65FFAC2B /* PSPhotos.release.xcconfig */,
 			);
-			name = Photos;
+			name = "Support Files";
+			path = "Example/Pods/Target Support Files/PSPhotos";
 			sourceTree = "<group>";
 		};
 		CF1408CF629C7361332E53B88F7BD30C = {
@@ -280,7 +268,7 @@
 		D477F51A1F2839987C12DEE56EE85FA0 /* Development Pods */ = {
 			isa = PBXGroup;
 			children = (
-				AD0D47818AAB9D54519D8F2BC9EBFB38 /* PSPhotos */,
+				C0B518B7A61A0689E916504F24494ADA /* PSPhotos */,
 			);
 			name = "Development Pods";
 			sourceTree = "<group>";
@@ -292,39 +280,55 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		E5BB956BA49923313E11A8A2CA28EBF4 /* AVMedia */ = {
+		EC569EAAE4D13DA162587A7FFDACF6C9 /* AVMedia */ = {
 			isa = PBXGroup;
 			children = (
-				8814778DFD6BA97138CAE78143D93B39 /* PSDefines.h */,
-				4DA81C8547A3D0B22986D00814D1667E /* AVMedia */,
+				6FAC7E85BB3EB462958D56F0C1CC88CF /* AVAsset+PSExport.h */,
+				20D32A89A3AA2242A3245AECB26DCE08 /* AVAsset+PSExport.m */,
+				170F6EA6AB94A91F3B9E4AC91BDBC57B /* AVAsset+PSExtends.h */,
+				599F1F93FC799378C6E3C16B99AED637 /* AVAsset+PSExtends.m */,
+				8E213E0F0C6E3261FBB3D391EC4F5EE5 /* AVAssetExportSession+PSExtends.h */,
+				1C19D175826B870383FC7A8617B2C931 /* AVAssetExportSession+PSExtends.m */,
+				2F9C85DAC63B511DE6D8F2ACC79EF2B2 /* AVAudioSession+PSExtends.h */,
+				1B08EE07F20EDCDAC2DD3663162C7A70 /* AVAudioSession+PSExtends.m */,
+				23787A7D07001AAA9A57FB9AD43395F8 /* AVPlayer+PSExtends.h */,
+				74664C1D8B66658991D4949D3EE22A92 /* AVPlayer+PSExtends.m */,
+				2C79F84F022037611087876116D286C9 /* MPNowPlayingInfoCenter+PSExtends.h */,
+				F62FABE3D938D62EDB02AC9AE10D8688 /* MPNowPlayingInfoCenter+PSExtends.m */,
+				EF91E2E98509F9335078D34DAA03FC19 /* PSAVAssetExportSession.h */,
+				EA50B238218FC49972AB8A740A69435D /* PSAVAssetExportSession.m */,
+				D34C5FA6D997E6377C6AE2452F64DCA1 /* PSAVAssetExportSession+PSExtends.h */,
+				63E17B346D54A8ABA412C48BA349F6DE /* PSAVAssetExportSession+PSExtends.m */,
+				3A2691A422499FDB58E3D95D583389B7 /* PSAVMedia.h */,
 			);
 			name = AVMedia;
+			path = PSPhotos/AVMedia;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXHeadersBuildPhase section */
-		765E4CCA31D001352A20D7226F030035 /* Headers */ = {
+		88C8F2405774EAA3E1D35015635F0C1D /* Headers */ = {
 			isa = PBXHeadersBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				029E80FC85832331818ADBEED137E19B /* AVAsset+PSExport.h in Headers */,
-				E6128FDAEC804BC0067E497347811109 /* AVAsset+PSExtends.h in Headers */,
-				12D2A1D9E624D789E0B2962D87A4DBCB /* AVAssetExportSession+PSExtends.h in Headers */,
-				00647188680F5FEE1F9C6964882FFAF0 /* AVAudioSession+PSExtends.h in Headers */,
-				61907B8F9AF6D8D94CAB786A47CD9AC8 /* AVPlayer+PSExtends.h in Headers */,
-				1E80E9C94DF76FB6F9872E000DECE381 /* MPNowPlayingInfoCenter+PSExtends.h in Headers */,
-				74932229A73CF96924988791AE172ABE /* PHAsset+PSExtends.h in Headers */,
-				5F305B4598C6AB3712614E29489834BC /* PHAssetCollection+PSExtends.h in Headers */,
-				57729B3312E28DAB111CFFF51CB1D7C1 /* PHImageManager+PSExtends.h in Headers */,
-				B99E533CE92B2F9FF5A755934CB70823 /* PhotosService.h in Headers */,
-				EE89D15EE318C3838E191479542528D4 /* PSAssetResourceExportTask.h in Headers */,
-				2A2E95A54EA5B6DFF1EE541F110CC1C3 /* PSAVAssetExportSession.h in Headers */,
-				E98ED13D14D875B0445E5EA65288C381 /* PSAVAssetExportSession+PSExtends.h in Headers */,
-				8EAAAC6F55C3ABAEB6998D0DD654E58E /* PSAVMedia.h in Headers */,
-				F5F003F43E3E4673AB7A53B2ABC18557 /* PSDefines.h in Headers */,
-				E5136A14539908517D37D23737183452 /* PSPhotos.h in Headers */,
-				806FDD1C931BAB489405B640AEA81CEB /* PSPhotosDefines.h in Headers */,
+				3D2E5583B712C358C4FAE828FC1AAA03 /* AVAsset+PSExport.h in Headers */,
+				EF2953373A75BFAAA6C2080981BB6EA8 /* AVAsset+PSExtends.h in Headers */,
+				848ABB8B929BF18556B3A476CF9BCC70 /* AVAssetExportSession+PSExtends.h in Headers */,
+				3CC1A1F2E15F27FBE36E300C40EA1817 /* AVAudioSession+PSExtends.h in Headers */,
+				690FA10E86169E471FCF261400B68B58 /* AVPlayer+PSExtends.h in Headers */,
+				0D5A37FD709D401AE18083C60A2E03A0 /* MPNowPlayingInfoCenter+PSExtends.h in Headers */,
+				9AB528C5C25241B231DA43FDB73D6613 /* PHAsset+PSExtends.h in Headers */,
+				9CA4F3FC31EAC894CD84A7CC3EF8E89E /* PHAssetCollection+PSExtends.h in Headers */,
+				85CF9AC459C21E3FDED0821FB76D1DDA /* PHImageManager+PSExtends.h in Headers */,
+				C8BB99E36385C4D3F97006FEB9002371 /* PhotosService.h in Headers */,
+				CE2DE99FD0CCCA5BA3256B3D2920D532 /* PSAssetResourceExportTask.h in Headers */,
+				81A357CBECA2BFF8A900E03D9F541F61 /* PSAVAssetExportSession.h in Headers */,
+				EF4A8CF89DDD48A43A3F2764501EF55C /* PSAVAssetExportSession+PSExtends.h in Headers */,
+				C67819CDC7FFF076644B4B14C85F01E3 /* PSAVMedia.h in Headers */,
+				44A3F18014AD91BBBC6FF90252E61FDB /* PSDefines.h in Headers */,
+				FF2DB79FFE13DC828E4EC264EC950D0D /* PSPhotos.h in Headers */,
+				B4B614D6FDE5AB5F403841F114C3476C /* PSPhotosDefines.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -347,11 +351,11 @@
 /* Begin PBXNativeTarget section */
 		17B5035AAF8886D1A4B3EFBB7D501DF7 /* PSPhotos */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = FDC026B2C9098964D47A8A4866FEAC9C /* Build configuration list for PBXNativeTarget "PSPhotos" */;
+			buildConfigurationList = EC269BA459F55B6EFE08C8737446B873 /* Build configuration list for PBXNativeTarget "PSPhotos" */;
 			buildPhases = (
-				765E4CCA31D001352A20D7226F030035 /* Headers */,
-				D1EB548BC36E1562142A75E4CD4F74FB /* Sources */,
-				69948DD296639B2D122153D868E4F377 /* Frameworks */,
+				88C8F2405774EAA3E1D35015635F0C1D /* Headers */,
+				41785007F252BD2BBFA0B1F1BB2A2BDA /* Sources */,
+				713A3326C7D82D1B0DDC5031393DE20D /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -373,7 +377,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				C1072AE68F20C66E973FC09339C2A0EE /* PBXTargetDependency */,
+				14D5C46B407C1A34D8A0FA80DA7C6085 /* PBXTargetDependency */,
 			);
 			name = "Pods-PSPhotos_Tests";
 			productName = "Pods-PSPhotos_Tests";
@@ -430,6 +434,27 @@
 /* End PBXProject section */
 
 /* Begin PBXSourcesBuildPhase section */
+		41785007F252BD2BBFA0B1F1BB2A2BDA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				47703B514DD54702796EEF5CEF6E3B9F /* AVAsset+PSExport.m in Sources */,
+				67882FA5F7F2B2BB963AAB9571500ED2 /* AVAsset+PSExtends.m in Sources */,
+				2E980DEABD293B7D29D2C5ED74693806 /* AVAssetExportSession+PSExtends.m in Sources */,
+				57077972BEA45F66F27182C1CB49F5C2 /* AVAudioSession+PSExtends.m in Sources */,
+				D0636B11968570165F4F865965BE88A0 /* AVPlayer+PSExtends.m in Sources */,
+				D498010A5D11DC1C0956D65EF70F4DBA /* MPNowPlayingInfoCenter+PSExtends.m in Sources */,
+				FE26FCAE2B0F218A0B7B8B8648E537D1 /* PHAsset+PSExtends.m in Sources */,
+				CE51627A7F5ED1D3BB147F5FD8D85F8F /* PHAssetCollection+PSExtends.m in Sources */,
+				8EAA9200E878230EE1332F5C1B22D49E /* PHImageManager+PSExtends.m in Sources */,
+				F62C89C204F5C5F5D2BA2BFDA70F999F /* PhotosService.m in Sources */,
+				62801F3EA04C50F03CB6FE36248186A1 /* PSAssetResourceExportTask.m in Sources */,
+				321F4C45FC26AC6B1CA383909633B781 /* PSAVAssetExportSession.m in Sources */,
+				2CA9080F8F774B1050109B7994D6CCCD /* PSAVAssetExportSession+PSExtends.m in Sources */,
+				E5F4DB77B36857C7F1494CD1EC83DD34 /* PSPhotos-dummy.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		99B49185BE5BC4869A84BDF384AAF908 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -446,27 +471,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D1EB548BC36E1562142A75E4CD4F74FB /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				963BEA3CF7CCB92BBFF465AA659BBBEB /* AVAsset+PSExport.m in Sources */,
-				DF2A72D73CFD6EA146146C5EBB8118A0 /* AVAsset+PSExtends.m in Sources */,
-				339D2D376DA4D834316CBC767514FE01 /* AVAssetExportSession+PSExtends.m in Sources */,
-				17EFACF0688B902F86ED64F6BF0329EF /* AVAudioSession+PSExtends.m in Sources */,
-				5FE8B1C0C8F5DE00E7744806D1783CA5 /* AVPlayer+PSExtends.m in Sources */,
-				7D2ED6BEEC7A3C11EDA729949DB4171F /* MPNowPlayingInfoCenter+PSExtends.m in Sources */,
-				625B87F68B5C695691FE8DF63635C3AF /* PHAsset+PSExtends.m in Sources */,
-				E79A2656794B13FA29204F7F863F1770 /* PHAssetCollection+PSExtends.m in Sources */,
-				A5A4AE7289D22354EC4087C3D57873B1 /* PHImageManager+PSExtends.m in Sources */,
-				1F269CDA7B55165ADC5D22A5080C4AA9 /* PhotosService.m in Sources */,
-				73C68971B1CE0758A68DB05E43B85D5E /* PSAssetResourceExportTask.m in Sources */,
-				773030672472E6120155E8CE4F79C41A /* PSAVAssetExportSession.m in Sources */,
-				912F604EC657894372601AAC2CD2A83B /* PSAVAssetExportSession+PSExtends.m in Sources */,
-				93F7FBF8BBACCC34CCA6DE56DB7CE68F /* PSPhotos-dummy.m in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -476,45 +480,15 @@
 			target = 17B5035AAF8886D1A4B3EFBB7D501DF7 /* PSPhotos */;
 			targetProxy = 746B008B2F2C5E789622F67599E8ABD7 /* PBXContainerItemProxy */;
 		};
-		C1072AE68F20C66E973FC09339C2A0EE /* PBXTargetDependency */ = {
+		14D5C46B407C1A34D8A0FA80DA7C6085 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = "Pods-PSPhotos_Example";
 			target = AA1E0E9C89FD441B4B206E0E75BC6334 /* Pods-PSPhotos_Example */;
-			targetProxy = 55B08947143C97059D8FC1FBD3D803A6 /* PBXContainerItemProxy */;
+			targetProxy = 3DA62F65111773AC92F77394C46ABE93 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		0DB2E070D8B22E688E43F4043940BAD4 /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = E0AA2CFA8CB8FAA5BFCDED53436FA75A /* PSPhotos.release.xcconfig */;
-			buildSettings = {
-				ARCHS = "$(ARCHS_STANDARD_64_BIT)";
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				"CODE_SIGN_IDENTITY[sdk=appletvos*]" = "";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "";
-				"CODE_SIGN_IDENTITY[sdk=watchos*]" = "";
-				ENABLE_MODULE_VERIFIER = NO;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GCC_PREFIX_HEADER = "Target Support Files/PSPhotos/PSPhotos-prefix.pch";
-				GENERATE_INFOPLIST_FILE = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				OTHER_LDFLAGS = "";
-				OTHER_LIBTOOLFLAGS = "";
-				PRIVATE_HEADERS_FOLDER_PATH = "";
-				PRODUCT_MODULE_NAME = PSPhotos;
-				PRODUCT_NAME = PSPhotos;
-				PUBLIC_HEADERS_FOLDER_PATH = "";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ";
-				SWIFT_INSTALL_OBJC_HEADER = YES;
-				SWIFT_VERSION = 4.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
 		4D1C27A61FBFEA88AF93E3D407B83D3E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 478CB99CDAFD45907517AF28533D6AF2 /* Pods-PSPhotos_Tests.debug.xcconfig */;
@@ -563,6 +537,65 @@
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
+		};
+		647CC1C78C36E5817B789F5183AEDC55 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 24F40398660143E3D575D6AB65FFAC2B /* PSPhotos.release.xcconfig */;
+			buildSettings = {
+				ARCHS = "$(ARCHS_STANDARD_64_BIT)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				"CODE_SIGN_IDENTITY[sdk=appletvos*]" = "";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "";
+				"CODE_SIGN_IDENTITY[sdk=watchos*]" = "";
+				ENABLE_MODULE_VERIFIER = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_PREFIX_HEADER = "Target Support Files/PSPhotos/PSPhotos-prefix.pch";
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				OTHER_LDFLAGS = "";
+				OTHER_LIBTOOLFLAGS = "";
+				PRIVATE_HEADERS_FOLDER_PATH = "";
+				PRODUCT_MODULE_NAME = PSPhotos;
+				PRODUCT_NAME = PSPhotos;
+				PUBLIC_HEADERS_FOLDER_PATH = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ";
+				SWIFT_INSTALL_OBJC_HEADER = YES;
+				SWIFT_VERSION = 4.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		65F42F673E6654BF40DD2D514AFE4126 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6D458B997A6FB43947419308945B0B63 /* PSPhotos.debug.xcconfig */;
+			buildSettings = {
+				ARCHS = "$(ARCHS_STANDARD_64_BIT)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				"CODE_SIGN_IDENTITY[sdk=appletvos*]" = "";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "";
+				"CODE_SIGN_IDENTITY[sdk=watchos*]" = "";
+				ENABLE_MODULE_VERIFIER = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_PREFIX_HEADER = "Target Support Files/PSPhotos/PSPhotos-prefix.pch";
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				OTHER_LDFLAGS = "";
+				OTHER_LIBTOOLFLAGS = "";
+				PRIVATE_HEADERS_FOLDER_PATH = "";
+				PRODUCT_MODULE_NAME = PSPhotos;
+				PRODUCT_NAME = PSPhotos;
+				PUBLIC_HEADERS_FOLDER_PATH = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ";
+				SWIFT_INSTALL_OBJC_HEADER = YES;
+				SWIFT_VERSION = 4.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
 		};
 		790B57D0A324B3EF51BBB700D78277CD /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -716,35 +749,6 @@
 			};
 			name = Release;
 		};
-		95FA553402B0C531DC37CD6D9E01458A /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = FA7855B7138919410E262220828FCFC8 /* PSPhotos.debug.xcconfig */;
-			buildSettings = {
-				ARCHS = "$(ARCHS_STANDARD_64_BIT)";
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				"CODE_SIGN_IDENTITY[sdk=appletvos*]" = "";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "";
-				"CODE_SIGN_IDENTITY[sdk=watchos*]" = "";
-				ENABLE_MODULE_VERIFIER = NO;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GCC_PREFIX_HEADER = "Target Support Files/PSPhotos/PSPhotos-prefix.pch";
-				GENERATE_INFOPLIST_FILE = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				OTHER_LDFLAGS = "";
-				OTHER_LIBTOOLFLAGS = "";
-				PRIVATE_HEADERS_FOLDER_PATH = "";
-				PRODUCT_MODULE_NAME = PSPhotos;
-				PRODUCT_NAME = PSPhotos;
-				PUBLIC_HEADERS_FOLDER_PATH = "";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ";
-				SWIFT_INSTALL_OBJC_HEADER = YES;
-				SWIFT_VERSION = 4.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
 		B494C88FB3680E3E6120D32B437D63E1 /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 3888A4D36F20563832578CE9169A64D8 /* Pods-PSPhotos_Tests.release.xcconfig */;
@@ -800,11 +804,11 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		FDC026B2C9098964D47A8A4866FEAC9C /* Build configuration list for PBXNativeTarget "PSPhotos" */ = {
+		EC269BA459F55B6EFE08C8737446B873 /* Build configuration list for PBXNativeTarget "PSPhotos" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				95FA553402B0C531DC37CD6D9E01458A /* Debug */,
-				0DB2E070D8B22E688E43F4043940BAD4 /* Release */,
+				65F42F673E6654BF40DD2D514AFE4126 /* Debug */,
+				647CC1C78C36E5817B789F5183AEDC55 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

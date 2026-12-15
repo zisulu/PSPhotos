@@ -1,0 +1,6 @@
+module PSAVMedia {
+    umbrella header "../../AVMedia/PSAVMedia.h"
+    header "../../PSDefines.h"
+    export *
+    module * { export * }
+}

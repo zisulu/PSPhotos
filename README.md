@@ -8,7 +8,7 @@ PSPhotos 是一个 Objective-C 库，封装系统相册读写、原始资源导�
 
 ## 安装
 
-当前源码要求 iOS 15.0 及以上、ARC，示例使用 Xcode 27。通过 CocoaPods 选择一种接入方式：
+当前源码要求 iOS 15.0 及以上、ARC，兼容 Xcode 26 和 27 SDK。通过 CocoaPods 选择一种接入方式：
 
 ```ruby
 platform :ios, '15.0'
@@ -31,6 +31,12 @@ open Example/PSPhotos.xcworkspace
 ```
 
 选择 `PSPhotos-Example`。相册示例演示授权、受限访问、相册浏览及本地可用性检查；音视频示例可生成测试素材，演示保存、截图、导出和取消，无需预先准备相册内容。
+
+### Swift Package Manager
+
+在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/zisulu/PSPhotos.git`，选择 `PSPhotos` 产品可使用相册功能及其音视频依赖；只需要音视频功能时选择 `PSAVMedia`。通过版本号接入需要对应版本标签已发布；开发期间可选择包含更改的分支或本地包。
+
+Objective-C 中分别使用 `@import PSPhotos;` 和 `@import PSAVMedia;`；Swift 中使用 `import PSPhotos` 和 `import PSAVMedia`。仅使用音视频功能时只需导入 `PSAVMedia`。相册用途说明仍需由宿主应用提供。
 
 ## 相册授权与保存
 

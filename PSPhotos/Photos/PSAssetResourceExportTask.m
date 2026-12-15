@@ -136,14 +136,18 @@ NSString * const PSAssetResourceExportCleanupErrorKey = @"PSAssetResourceExportC
 {
     PHAssetResource *resource = self.resources[self.index];
     NSString *name;
+#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
     if (@available(iOS 27.0, *)) {
         name = resource.filename;
     } else {
+#endif
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         name = resource.originalFilename;
 #pragma clang diagnostic pop
+#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
     }
+#endif
     name = [[name stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] lastPathComponent];
     NSCharacterSet *unsafe = [NSCharacterSet controlCharacterSet];
     name = [[name componentsSeparatedByCharactersInSet:unsafe] componentsJoinedByString:@"_"];

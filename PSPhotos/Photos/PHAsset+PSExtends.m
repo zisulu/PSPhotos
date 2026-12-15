@@ -178,9 +178,11 @@
 - (NSString *)ps_fileName
 {
     PHAssetResource *resource = [self ps_primaryResourcePreferCurrent:NO];
+#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
     if (@available(iOS 27.0, *)) {
         return resource.filename;
     }
+#endif
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     return resource.originalFilename;
